@@ -6,6 +6,7 @@ import com.goldendps.model.FightTracker;
 import com.goldendps.model.HealType;
 import com.goldendps.model.HealthWatcher;
 import com.goldendps.model.PlayerKind;
+import com.goldendps.model.SameAttack;
 import com.goldendps.model.TargetMatcher;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
@@ -120,6 +121,8 @@ class PartyUpdates
 		party.reporterSeen(name, now);
 		boolean together = !config.othersOnlyTogether() || party.isInstanceMate(name);
 		boolean counted = together;
+		// one update holds one tick of hits
+		SameAttack theirAttacks = new SameAttack();
 		if (update.hits != null)
 		{
 			for (GoldenDpsUpdate.Hit hit : update.hits)
@@ -136,7 +139,7 @@ class PartyUpdates
 				String source = hit.source == null || hit.source.length() > MAX_SOURCE_LENGTH ? null : hit.source;
 				String targetKey = partyTargetKey(update.world, hit, name);
 				tracker.playerHit(now, name, PlayerKind.PARTY, targetKey, hit.npcId, npcName, boss, hit.amount, hit.miss,
-					source);
+					source, theirAttacks.belongsToLastAttack(0, targetKey, source));
 				defence.hit(client.getTickCount(), targetKey, hit.npcId, npcName, name, source, hit.amount, hit.miss);
 			}
 		}

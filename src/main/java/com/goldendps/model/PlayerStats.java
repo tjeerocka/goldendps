@@ -37,16 +37,17 @@ public class PlayerStats
 
 	public void addHit(String targetKey, int amount, boolean miss)
 	{
-		addHit(targetKey, amount, miss, null);
+		addHit(targetKey, amount, miss, null, false);
 	}
 
-	public void addHit(String targetKey, int amount, boolean miss, String source)
+	/** @param sameAttack another hitsplat of the attack before, see {@link TargetDamage#add(int, boolean, boolean)} */
+	public void addHit(String targetKey, int amount, boolean miss, String source, boolean sameAttack)
 	{
-		byTarget.computeIfAbsent(targetKey, k -> new TargetDamage()).add(amount, miss);
+		byTarget.computeIfAbsent(targetKey, k -> new TargetDamage()).add(amount, miss, sameAttack);
 		if (source != null && !source.isEmpty())
 		{
 			sources().computeIfAbsent(source, k -> new LinkedHashMap<>())
-				.computeIfAbsent(targetKey, k -> new TargetDamage()).add(amount, miss);
+				.computeIfAbsent(targetKey, k -> new TargetDamage()).add(amount, miss, sameAttack);
 		}
 	}
 

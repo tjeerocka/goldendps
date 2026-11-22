@@ -7,17 +7,48 @@ public class TargetDamage
 	public int hits;
 	public int misses;
 	public int biggestHit;
+	/** The last attack missed so far; another hitsplat of it can still make it a hit. */
+	private transient boolean lastAttackMissed;
 
 	public void add(int amount, boolean miss)
 	{
-		if (miss || amount <= 0)
+		add(amount, miss, false);
+	}
+
+	/**
+	 * @param sameAttack another hitsplat of the attack before: a scythe hits a big monster up to 3 times in one
+	 *                   swing, which is one attack for accuracy
+	 */
+	public void add(int amount, boolean miss, boolean sameAttack)
+	{
+		boolean hit = !miss && amount > 0;
+		if (!sameAttack)
+		{
+			countAttack(hit);
+		}
+		else if (hit && lastAttackMissed)
+		{
+			misses--;
+			countAttack(true);
+		}
+		if (hit)
+		{
+			damage += amount;
+			biggestHit = Math.max(biggestHit, amount);
+		}
+	}
+
+	private void countAttack(boolean hit)
+	{
+		if (hit)
+		{
+			hits++;
+		}
+		else
 		{
 			misses++;
-			return;
 		}
-		hits++;
-		damage += amount;
-		biggestHit = Math.max(biggestHit, amount);
+		lastAttackMissed = !hit;
 	}
 
 	public void merge(TargetDamage o)

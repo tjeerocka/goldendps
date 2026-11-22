@@ -8,12 +8,14 @@ import com.goldendps.model.RaidScaling;
 import com.goldendps.model.RecentTarget;
 import com.goldendps.model.TargetMatcher;
 import com.goldendps.model.WeaponStyles;
+import java.util.Arrays;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.NPC;
+import net.runelite.api.NPCComposition;
 import net.runelite.api.Player;
 import net.runelite.api.Prayer;
 import net.runelite.api.Skill;
@@ -106,6 +108,10 @@ class TargetHitChance
 		DefenceDrains.Target lowered = defence.get(key);
 		int defenceNow = lowered == null ? stats.defence : lowered.getCurrent();
 		int magicNow = lowered == null ? stats.magicLevel : lowered.getMagicCurrent();
+		if (state.specialAttack && DefenceDrains.warhammerSpecSurelyHits(stats, state.weaponName, lowered))
+		{
+			return new Result(key, name, true, 1, 1);
+		}
 		return new Result(key, name, state.specialAttack, HitChance.of(state, style, stats, defenceNow, magicNow),
 			HitChance.of(state, style, stats, stats.defence, stats.magicLevel));
 	}
@@ -115,10 +121,17 @@ class TargetHitChance
 	{
 		Player me = client.getLocalPlayer();
 		Actor interacting = me == null ? null : me.getInteracting();
-		NPC now = interacting instanceof NPC ? (NPC) interacting : null;
+		NPC now = interacting instanceof NPC && canAttack((NPC) interacting) ? (NPC) interacting : null;
 		boolean boss = now != null && bosses.isBoss(now.getId(), Names.clean(now.getName()));
 		NPC kept = recentTarget.kept();
 		return recentTarget.get(client.getTickCount(), now, boss, kept != null && !kept.isDead() && isNearby(kept));
+	}
+
+	/** Talking to an NPC also makes it the one you interact with, so only NPCs you can attack count. */
+	private static boolean canAttack(NPC npc)
+	{
+		NPCComposition composition = npc.getTransformedComposition();
+		return composition != null && Arrays.asList(composition.getActions()).contains("Attack");
 	}
 
 	private boolean isNearby(NPC npc)

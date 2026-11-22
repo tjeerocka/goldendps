@@ -10,9 +10,11 @@ public class DefenceDrainsTest
 {
 	private static final int VORKATH = 8059;
 	private static final int SIRE = 5886;
+	private static final int TEKTON = 7540;
 	private static final String KEY = "1:5";
 
 	private DefenceDrains drains;
+	private NpcStats.Npc tekton;
 	private int tick;
 
 	@Before
@@ -22,7 +24,9 @@ public class DefenceDrainsTest
 			"# id\tname\tdefence",
 			"8058\tVorkath\t164\t150\t150\t66\t126\t126\t204\t80\t80\t80\tdragon,undead\t\t\t0",
 			VORKATH + "\tVorkath\t214\t150\t150\t26\t108\t108\t240\t26\t26\t26\tdragon,undead\t\t\t1",
-			SIRE + "\tAbyssal Sire\t250\t200\t0\t40\t60\t50\t20\t60\t60\t60\tdemon\t\t\t1"));
+			SIRE + "\tAbyssal Sire\t250\t200\t0\t40\t60\t50\t20\t60\t60\t60\tdemon\t\t\t1",
+			TEKTON + "\tTekton\t200\t205\t0\t155\t165\t105\t0\t0\t0\t0\txerician\t\ttekton\t1"));
+		tekton = stats.get(TEKTON, "Tekton");
 		drains = new DefenceDrains(stats, new RaidScaling());
 	}
 
@@ -213,5 +217,24 @@ public class DefenceDrainsTest
 		real.hit(0, KEY, 7540, "Tekton", "Me", "Dragon warhammer (spec)", 40, false);
 		assertEquals("Challenge Mode, 5 players: 287", 287, real.get(KEY).base);
 		assertEquals(287 - 287 * 30 / 100, real.get(KEY).getCurrent());
+	}
+
+	@Test
+	public void aWarhammerSpecThatMissesTektonStillTakesFivePercent()
+	{
+		drains.hit(tick, KEY, TEKTON, "Tekton", "Me", "Dragon warhammer (spec)", 0, true);
+		assertEquals(190, defence());
+		drains.hit(tick, KEY, TEKTON, "Tekton", "Me", "Elder maul (spec)", 0, true);
+		assertEquals("only the warhammer", 190, defence());
+	}
+
+	@Test
+	public void onlyTheFirstWarhammerSpecOnTektonSurelyHits()
+	{
+		assertEquals(true, DefenceDrains.warhammerSpecSurelyHits(tekton, "Dragon warhammer", null));
+		assertEquals(false, DefenceDrains.warhammerSpecSurelyHits(tekton, "Elder maul", null));
+		drains.hit(tick, KEY, TEKTON, "Tekton", "Me", "Dragon warhammer (spec)", 40, false);
+		assertEquals(140, defence());
+		assertEquals(false, DefenceDrains.warhammerSpecSurelyHits(tekton, "Dragon warhammer", drains.get(KEY)));
 	}
 }

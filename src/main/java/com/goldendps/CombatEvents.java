@@ -7,6 +7,7 @@ import com.goldendps.model.Fight;
 import com.goldendps.model.FightTracker;
 import com.goldendps.model.HitAttributor;
 import com.goldendps.model.PlayerKind;
+import com.goldendps.model.SameAttack;
 import com.goldendps.model.SoulreaperStacks;
 import com.goldendps.model.TargetMatcher;
 import java.util.Collections;
@@ -89,6 +90,7 @@ class CombatEvents
 	/** Mark of Darkness is on: demonbane spells hit demons better. */
 	private boolean markOfDarkness;
 	private final SoulreaperStacks soulreaper = new SoulreaperStacks();
+	private final SameAttack yourAttacks = new SameAttack();
 	/** The spec orb at the last tick: it turns off when the spec is done. */
 	private boolean specOrbOn;
 	/** Projectiles already seen: a projectile moves many times. */
@@ -150,7 +152,7 @@ class CombatEvents
 				: attackSource.sourceForHit(tick, healing.weaponName(), onYourTarget);
 			// playerHit before seenHit, so the first hit of a fight is also seen
 			tracker.playerHit(now, Names.localName(client), PlayerKind.LOCAL, key, npc.getId(), name, boss, amount, miss,
-				source);
+				source, yourAttacks.belongsToLastAttack(tick, key, source));
 			tracker.seenHit(now, key, npc.getId(), name, boss, amount);
 			defence.hit(tick, key, npc.getId(), name, Names.localName(client), source, amount, miss);
 			barrows.hit(now, name);

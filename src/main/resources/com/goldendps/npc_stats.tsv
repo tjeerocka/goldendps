@@ -1016,6 +1016,9 @@
 7550	Great Olm	175	87	60	200	200	200	50	200	200	200	dragon,xerician	earth:50	cox-magic-defensive,olm-mage-hand	1
 7551	Great Olm	150	250	60	200	200	200	200	50	50	50	dragon,xerician	earth:50		0
 7552	Great Olm	175	175	60	50	50	50	200	200	200	200	dragon,xerician	earth:50	cox-magic-defensive	0
+7553	Great Olm	175	87	60	200	200	200	50	200	200	200	dragon,xerician	earth:50	cox-magic-defensive,olm-mage-hand	0
+7554	Great Olm	150	250	60	200	200	200	200	50	50	50	dragon,xerician	earth:50		0
+7555	Great Olm	175	175	60	50	50	50	200	200	200	200	dragon,xerician	earth:50	cox-magic-defensive	0
 15200	Great white shark	70	0	0	0	0	0	15	100	20	40				1
 7278	Greater Nechryael	85	1	0	50	50	50	0	50	50	50	demon			1
 11240	Greater Nechryael	85	1	0	50	50	50	0	50	50	50	demon			0
@@ -1143,6 +1146,7 @@
 7209	Guard dog	37	1	0	0	0	0	0	0	0	0				0
 131	Guard dog (Construction)	37	1	0	0	0	0	0	0	0	0				1
 7569	Guardian (Chambers of Xeric)	100	1	0	80	180	-10	0	0	0	0	xerician			1
+7570	Guardian (Chambers of Xeric)	100	1	0	80	180	-10	0	0	0	0	xerician			0
 10400	Guardian Drake	200	300	0	20	100	100	20	150	150	0	dragon	water:50		1
 3445	Guardian of Armadyl	37	1	0	43	55	50	-12	51	51	51				1
 3446	Guardian of Armadyl	37	1	0	43	55	50	-12	51	51	51				0
@@ -1449,6 +1453,7 @@
 6766	Lizardman shaman	140	130	0	-20	40	30	50	-10	0	0				1
 8565	Lizardman shaman	140	130	0	-20	40	30	50	-10	0	0				0
 7573	Lizardman shaman (Chambers of Xeric)	210	130	0	102	160	150	160	-10	0	0	xerician			1
+7574	Lizardman shaman (Chambers of Xeric)	210	130	0	102	160	150	160	-10	0	0	xerician			0
 1276	Loar Shade	26	0	0	0	0	0	0	0	0	0	undead,spectral	air:40		1
 1277	Loar Shade	26	0	0	0	0	0	0	0	0	0	shade,undead,spectral	air:40		0
 7796	Lobstrosity	40	1	0	30	50	15	99	70	70	70		earth:25		1
@@ -2334,6 +2339,7 @@
 6477	Tarn	40	1	0	50	50	50	50	50	50	50				0
 7540	Tekton	205	205	0	155	165	105	0	0	0	0	xerician	water:20	cox-magic-defensive,tekton	1
 7543	Tekton	205	205	0	280	290	180	0	0	0	0	xerician	water:20	cox-magic-defensive,tekton	0
+7544	Tekton	205	205	0	280	290	180	0	0	0	0	xerician	water:20	cox-magic-defensive,tekton	0
 7620	Temple Guardian	20	1	0	0	0	0	0	0	0	0				1
 8703	Temple Spider	10	1	0	20	30	10	25	20	20	20		fire:40		1
 5912	Tentacle (Abyssal Sire)	1	1	0	0	0	0	0	0	0	0	demon			1

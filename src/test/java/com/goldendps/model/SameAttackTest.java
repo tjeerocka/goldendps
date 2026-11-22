@@ -1,0 +1,59 @@
+package com.goldendps.model;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import org.junit.Test;
+
+public class SameAttackTest
+{
+	@Test
+	public void hitsplatsOfOneWeaponOnOneTargetInOneTickAreOneAttack()
+	{
+		SameAttack attacks = new SameAttack();
+		assertFalse(attacks.belongsToLastAttack(10, "1:5", "Scythe of vitur"));
+		assertTrue(attacks.belongsToLastAttack(10, "1:5", "Scythe of vitur"));
+		assertTrue(attacks.belongsToLastAttack(10, "1:5", "Scythe of vitur"));
+		assertFalse("next swing", attacks.belongsToLastAttack(15, "1:5", "Scythe of vitur"));
+		assertFalse("other target", attacks.belongsToLastAttack(15, "1:6", "Scythe of vitur"));
+		assertFalse("cannon in the same tick", attacks.belongsToLastAttack(15, "1:6", CannonHits.CANNON));
+	}
+
+	@Test
+	public void aScytheSwingCountsOnceForAccuracy()
+	{
+		TargetDamage damage = new TargetDamage();
+		damage.add(40, false, false);
+		damage.add(20, false, true);
+		damage.add(0, true, true);
+		assertEquals(1, damage.hits);
+		assertEquals(0, damage.misses);
+		assertEquals(60, damage.damage);
+		assertEquals(40, damage.biggestHit);
+	}
+
+	@Test
+	public void aSwingIsAHitWhenAnyOfItsHitsLands()
+	{
+		TargetDamage damage = new TargetDamage();
+		damage.add(0, true, false);
+		damage.add(0, true, true);
+		damage.add(12, false, true);
+		damage.add(0, true, false);
+		damage.add(0, true, true);
+		assertEquals(1, damage.hits);
+		assertEquals(1, damage.misses);
+	}
+
+	@Test
+	public void aSwingFromAPartyMemberCountsOnceToo()
+	{
+		FightTracker tracker = new FightTracker();
+		tracker.playerHit(0, "Ann", PlayerKind.PARTY, "1:5", 1, "Verzik Vitur", true, 40, false, "Scythe", false);
+		tracker.playerHit(0, "Ann", PlayerKind.PARTY, "1:5", 1, "Verzik Vitur", true, 20, false, "Scythe", true);
+		tracker.playerHit(0, "Ann", PlayerKind.PARTY, "1:5", 1, "Verzik Vitur", true, 10, false, "Scythe", true);
+		TargetDamage ann = tracker.getCurrent().players.get("Ann").byTarget.get("1:5");
+		assertEquals(1, ann.hits + ann.misses);
+		assertEquals(70, ann.damage);
+	}
+}

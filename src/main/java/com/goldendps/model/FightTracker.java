@@ -85,19 +85,26 @@ public class FightTracker
 	public void playerHit(long now, String player, PlayerKind kind, String targetKey, int npcId,
 		String npcName, boolean boss, int amount, boolean miss, String source)
 	{
+		playerHit(now, player, kind, targetKey, npcId, npcName, boss, amount, miss, source, false);
+	}
+
+	/** @param sameAttack another hitsplat of the attack before (a scythe swing), see {@link SameAttack} */
+	public void playerHit(long now, String player, PlayerKind kind, String targetKey, int npcId,
+		String npcName, boolean boss, int amount, boolean miss, String source, boolean sameAttack)
+	{
 		if (current == null && kind == PlayerKind.PARTY)
 		{
 			Fight late = recentFightWithTarget(now, targetKey);
 			if (late != null)
 			{
-				late.player(player, kind).addHit(targetKey, amount, miss, source);
+				late.player(player, kind).addHit(targetKey, amount, miss, source, sameAttack);
 				return;
 			}
 		}
 		for (Fight f : fightAndBossPart(now, boss))
 		{
 			f.target(targetKey, npcId, npcName, boss).hitAt(now);
-			f.player(player, kind).addHit(targetKey, amount, miss, source);
+			f.player(player, kind).addHit(targetKey, amount, miss, source, sameAttack);
 			f.activity(now);
 		}
 	}

@@ -13,7 +13,7 @@ import java.util.StringJoiner;
 /**
  * The defence (and magic level) of monsters after special attacks that lower it (yours and your party's),
  * with the rules of the OSRS Wiki. Drained stats come back 1 level a minute; some bosses have a lowest defence;
- * raids scale the stats first. Not yet: Tekton's misses, and monsters that restore faster.
+ * raids scale the stats first. Not yet: monsters that restore faster.
  */
 public class DefenceDrains
 {
@@ -42,6 +42,7 @@ public class DefenceDrains
 		public final int base;
 		public final int magicBase;
 		private final boolean demon;
+		private final boolean tekton;
 		/** Some bosses cannot go lower than this. */
 		private final int floor;
 		private int current;
@@ -57,6 +58,7 @@ public class DefenceDrains
 			base = npc.defence;
 			magicBase = npc.magicLevel;
 			demon = npc.is("demon");
+			tekton = npc.hasRule("tekton");
 			floor = npc.defenceFloor();
 			current = npc.defence;
 			magicCurrent = npc.magicLevel;
@@ -175,6 +177,18 @@ public class DefenceDrains
 		return 0;
 	}
 
+	/** The first Dragon warhammer spec on Tekton always hits (OSRS Wiki, Dragon warhammer). */
+	public static boolean warhammerSpecSurelyHits(NpcStats.Npc npc, String weapon, Target lowered)
+	{
+		return npc.hasRule("tekton") && isWarhammer(weapon)
+			&& (lowered == null || lowered.drains.stream().noneMatch(d -> isWarhammer(d.weapon)));
+	}
+
+	private static boolean isWarhammer(String weapon)
+	{
+		return weapon != null && weapon.toLowerCase(Locale.ROOT).startsWith("dragon warhammer");
+	}
+
 	/** How much defence this special attack takes away. */
 	static int drain(String weapon, Target t, int damage, boolean miss)
 	{
@@ -185,7 +199,8 @@ public class DefenceDrains
 		}
 		if (miss)
 		{
-			return 0;
+			// a Dragon warhammer spec that misses Tekton still takes 5% (OSRS Wiki, Dragon warhammer)
+			return t.tekton && isWarhammer(weapon) ? t.current * 5 / 100 : 0;
 		}
 		if (w.startsWith("dragon warhammer"))
 		{

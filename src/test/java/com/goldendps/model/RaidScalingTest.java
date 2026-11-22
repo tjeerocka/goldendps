@@ -65,6 +65,18 @@ public class RaidScalingTest
 	}
 
 	@Test
+	public void chambersMonstersAreFoundByTheirGameIds()
+	{
+		// the game names differ from the wiki names, so only the id finds them
+		assertEquals(true, npcs.get(7553, "Great Olm (Right claw)").hasRule("olm-mage-hand"));
+		assertEquals(150, npcs.get(7554, "Great Olm").defence);
+		assertEquals(true, npcs.get(7555, "Great Olm (Left claw)").is("xerician"));
+		assertEquals(true, npcs.get(7544, "Tekton (enraged)").hasRule("tekton"));
+		assertEquals(100, npcs.get(7570, "Guardian").defence);
+		assertEquals(210, npcs.get(7574, "Lizardman shaman").defence);
+	}
+
+	@Test
 	public void outsideRaidsNothingChanges()
 	{
 		NpcStats.Npc tekton = npcs.get(-1, "Tekton");
