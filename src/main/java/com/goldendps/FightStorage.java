@@ -34,6 +34,8 @@ class FightStorage
 	private long lastSaveMs;
 	private BossRecords records = new BossRecords();
 	private MonsterStats monsters = new MonsterStats();
+	/** Built only after the stats changed: the panel asks for them every refresh. */
+	private List<MonsterStats.Entry> monsterEntries;
 	/** Personal bests and monster stats are loaded. */
 	private boolean statsLoaded;
 	/** Fights that ended and monsters that died while the stats were loading. */
@@ -66,6 +68,7 @@ class FightStorage
 		account = hash;
 		records = new BossRecords();
 		monsters = new MonsterStats();
+		monsterEntries = null;
 		statsLoaded = false;
 		pendingStats.clear();
 		killCompares.clear();
@@ -225,10 +228,17 @@ class FightStorage
 		return killCompares.get(fightId);
 	}
 
-	/** Every monster, raid and Barrows run with its stats and personal bests, last kill first. */
+	/**
+	 * Every monster, raid and Barrows run with its stats and personal bests, last kill first. The same list
+	 * comes back until the stats change.
+	 */
 	List<MonsterStats.Entry> monsterEntries()
 	{
-		return monsters.entries(records.list());
+		if (monsterEntries == null)
+		{
+			monsterEntries = monsters.entries(records.list());
+		}
+		return monsterEntries;
 	}
 
 	/** Deletes the stats and personal bests of one monster, raid or Barrows run. */
@@ -249,8 +259,10 @@ class FightStorage
 		saveStats();
 	}
 
+	/** Every change to the stats ends here. */
 	private void saveStats()
 	{
+		monsterEntries = null;
 		if (account == -1 || !statsLoaded)
 		{
 			return;

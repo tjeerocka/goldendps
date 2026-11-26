@@ -10,6 +10,7 @@ import com.goldendps.model.HealthWatcher;
 import com.goldendps.model.HistoryStore;
 import com.goldendps.model.KillCounts;
 import com.goldendps.model.MeterMode;
+import com.goldendps.model.MonsterStats;
 import com.goldendps.model.NpcStats;
 import com.goldendps.model.PlayerKind;
 import com.goldendps.model.RaidPoints;
@@ -174,6 +175,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	private int ticks;
 	/** The panel data last shown, as JSON, to skip rebuilding the panel when nothing changed. */
 	private String shownPanelData;
+	/** Left out of that JSON: the same list comes back until the monster stats change. */
+	private List<MonsterStats.Entry> shownMonsters;
 	private volatile FightReport overlayCache;
 	private volatile BossMeter bossCache;
 	/** Target key to the lines above that NPC. */
@@ -656,11 +659,12 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		GoldenDpsPanel.Data data = views.panelData(p.getSelectedId(), localName(), System.currentTimeMillis(),
 			hitChanceCache);
 		String json = gson.toJson(data);
-		if (onlyIfChanged && json.equals(shownPanelData))
+		if (onlyIfChanged && json.equals(shownPanelData) && data.monsters == shownMonsters)
 		{
 			return;
 		}
 		shownPanelData = json;
+		shownMonsters = data.monsters;
 		SwingUtilities.invokeLater(() -> p.update(data));
 	}
 

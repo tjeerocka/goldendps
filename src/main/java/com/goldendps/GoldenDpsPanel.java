@@ -27,6 +27,7 @@ import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ComboBoxModel;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -85,8 +86,11 @@ class GoldenDpsPanel extends PluginPanel
 		List<String[]> bossTimes = new ArrayList<>();
 		/** {label, value} lines of the monsters whose defence special attacks lowered. */
 		List<String[]> defence = new ArrayList<>();
-		/** Every monster, raid and Barrows run with its personal bests and stats, last kill first. */
-		List<MonsterStats.Entry> monsters = new ArrayList<>();
+		/**
+		 * Every monster, raid and Barrows run with its personal bests and stats, last kill first. Transient: the
+		 * plugin compares the rest as JSON and this list by reference.
+		 */
+		transient List<MonsterStats.Entry> monsters = new ArrayList<>();
 		List<KillRates.Rate> killRates = new ArrayList<>();
 		/** The live Barrows run time, or null without a run. */
 		String barrowsRunTime;
@@ -129,6 +133,13 @@ class GoldenDpsPanel extends PluginPanel
 	private final JButton partyTab = tabButton(TAB_PARTY);
 	private final JCheckBox bossOnlyBox = new JCheckBox("Boss only");
 	private final JPanel content = new JPanel();
+	/**
+	 * The Monster stats rows, below the content. They stay in place and are built again only for new stats or
+	 * after you opened or closed something: the panel runs on the Swing thread, which also handles the game's
+	 * mouse, so needless work makes turning the camera stutter.
+	 */
+	private final JPanel monsterPanel = new JPanel();
+	private List<MonsterStats.Entry> monsterPanelFor;
 	private volatile String selectedId = LIVE_CHOICE;
 	private volatile boolean active;
 	private boolean updating;
@@ -178,11 +189,17 @@ class GoldenDpsPanel extends PluginPanel
 
 		content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
 		content.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		monsterPanel.setLayout(new BoxLayout(monsterPanel, BoxLayout.Y_AXIS));
+		monsterPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		JPanel sections = new JPanel(new BorderLayout());
+		sections.setOpaque(false);
+		sections.add(content, BorderLayout.NORTH);
+		sections.add(monsterPanel, BorderLayout.CENTER);
 
 		JPanel meterCard = new JPanel(new BorderLayout(0, 8));
 		meterCard.setOpaque(false);
 		meterCard.add(top, BorderLayout.NORTH);
-		meterCard.add(content, BorderLayout.CENTER);
+		meterCard.add(sections, BorderLayout.CENTER);
 		JPanel partyCard = new JPanel(new BorderLayout());
 		partyCard.setOpaque(false);
 		partyCard.add(partyPanel, BorderLayout.NORTH);
@@ -346,9 +363,9 @@ class GoldenDpsPanel extends PluginPanel
 		}
 		addPerHour(d.killRates);
 		addFight(d);
-		addMonsterStats(d.monsters);
 		content.revalidate();
 		content.repaint();
+		updateMonsterStats(d.monsters);
 	}
 
 	/** Kills per hour first, so chests and raids are always at the top. */
@@ -414,7 +431,26 @@ class GoldenDpsPanel extends PluginPanel
 	}
 
 	/** Every monster you killed; a click opens its personal bests and stats. */
-	private void addMonsterStats(List<MonsterStats.Entry> entries)
+	private void updateMonsterStats(List<MonsterStats.Entry> entries)
+	{
+		if (entries == monsterPanelFor)
+		{
+			return;
+		}
+		monsterPanelFor = entries;
+		// built in the content, where the headings go, then moved below it
+		int first = content.getComponentCount();
+		buildMonsterStats(entries);
+		monsterPanel.removeAll();
+		while (content.getComponentCount() > first)
+		{
+			monsterPanel.add(content.getComponent(first));
+		}
+		monsterPanel.revalidate();
+		monsterPanel.repaint();
+	}
+
+	private void buildMonsterStats(List<MonsterStats.Entry> entries)
 	{
 		if (entries.isEmpty())
 		{
@@ -467,6 +503,7 @@ class GoldenDpsPanel extends PluginPanel
 
 	private void toggleMonster(String name)
 	{
+		monsterPanelFor = null;
 		if (!openMonsters.remove(name))
 		{
 			openMonsters.add(name);
@@ -481,6 +518,7 @@ class GoldenDpsPanel extends PluginPanel
 
 	private void toggleSource(String key)
 	{
+		monsterPanelFor = null;
 		if (!openSources.remove(key))
 		{
 			openSources.add(key);
@@ -490,6 +528,7 @@ class GoldenDpsPanel extends PluginPanel
 
 	private void toggle(Part part)
 	{
+		monsterPanelFor = null;
 		if (!toggled.remove(part))
 		{
 			toggled.add(part);
@@ -573,9 +612,9 @@ class GoldenDpsPanel extends PluginPanel
 
 	private void updateChoices(List<Choice> choices)
 	{
-		if (fightBox.isPopupVisible())
+		if (fightBox.isPopupVisible() || showsChoices(choices))
 		{
-			// a new list would close the open list under your mouse
+			// a new list would close the open list under your mouse, and costs time when nothing changed
 			return;
 		}
 		DefaultComboBoxModel<Choice> model = new DefaultComboBoxModel<>();
@@ -599,5 +638,23 @@ class GoldenDpsPanel extends PluginPanel
 		{
 			fightBox.setSelectedItem(select);
 		}
+	}
+
+	private boolean showsChoices(List<Choice> choices)
+	{
+		ComboBoxModel<Choice> model = fightBox.getModel();
+		if (model.getSize() != choices.size())
+		{
+			return false;
+		}
+		for (int i = 0; i < choices.size(); i++)
+		{
+			Choice shown = model.getElementAt(i);
+			if (!shown.id.equals(choices.get(i).id) || !shown.label.equals(choices.get(i).label))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 }
