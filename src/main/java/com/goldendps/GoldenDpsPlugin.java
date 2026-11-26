@@ -172,6 +172,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	private GoldenDpsPanel panel;
 	private NavigationButton navButton;
 	private int ticks;
+	/** The panel data last shown, as JSON, to skip rebuilding the panel when nothing changed. */
+	private String shownPanelData;
 	private volatile FightReport overlayCache;
 	private volatile BossMeter bossCache;
 	/** Target key to the lines above that NPC. */
@@ -464,7 +466,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		hideOverheadChat();
 		if (++ticks % PANEL_EVERY_TICKS == 0)
 		{
-			updatePanel();
+			showPanel(true);
 		}
 	}
 
@@ -637,6 +639,15 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	/** Builds the panel data on the client thread and hands it to Swing. */
 	void updatePanel()
 	{
+		showPanel(false);
+	}
+
+	/**
+	 * @param onlyIfChanged for the regular refresh: rebuilding the panel runs on the Swing thread, which also
+	 *                      handles the game's mouse, so needless rebuilds make turning the camera stutter
+	 */
+	private void showPanel(boolean onlyIfChanged)
+	{
 		GoldenDpsPanel p = panel;
 		if (p == null || !p.isPanelOpen())
 		{
@@ -644,6 +655,12 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		}
 		GoldenDpsPanel.Data data = views.panelData(p.getSelectedId(), localName(), System.currentTimeMillis(),
 			hitChanceCache);
+		String json = gson.toJson(data);
+		if (onlyIfChanged && json.equals(shownPanelData))
+		{
+			return;
+		}
+		shownPanelData = json;
 		SwingUtilities.invokeLater(() -> p.update(data));
 	}
 
