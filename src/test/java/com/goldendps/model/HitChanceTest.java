@@ -32,13 +32,13 @@ public class HitChanceTest
 	public void setUp()
 	{
 		NpcStats stats = new NpcStats(Arrays.asList(
-			"8059\tVorkath\t214\t150\t150\t26\t108\t108\t240\t26\t26\t26\tdragon,undead\t\t\t1",
-			"415\tAbyssal demon\t135\t1\t0\t20\t20\t20\t0\t20\t20\t20\tdemon\t\t\t1",
-			"963\tKalphite Queen\t300\t150\t0\t50\t50\t10\t100\t100\t100\t100\tkalphite\t\t\t1",
-			"7881\tRevenant demon\t140\t100\t0\t10\t10\t10\t10\t10\t10\t10\tdemon\t\t\t1",
-			"6503\tGolem\t100\t1\t0\t10\t10\t10\t10\t10\t10\t10\tgolem\t\t\t1",
-			"9700\tVyrewatch\t100\t1\t0\t10\t10\t10\t10\t10\t10\t10\tvampyre2\t\t\t1",
-			"265\tBlue dragon\t95\t1\t0\t0\t70\t70\t60\t50\t50\t10\tdragon,fiery\twater:50\t\t1"));
+			"8059\tVorkath\t214\t150\t150\t26\t108\t108\t240\t26\t26\t26\tdragon,undead\t\t\t1\t1\t1\t1",
+			"415\tAbyssal demon\t135\t1\t0\t20\t20\t20\t0\t20\t20\t20\tdemon\t\t\t1\t1\t1\t1",
+			"963\tKalphite Queen\t300\t150\t0\t50\t50\t10\t100\t100\t100\t100\tkalphite\t\t\t1\t1\t1\t1",
+			"7881\tRevenant demon\t140\t100\t0\t10\t10\t10\t10\t10\t10\t10\tdemon\t\t\t1\t1\t1\t1",
+			"6503\tGolem\t100\t1\t0\t10\t10\t10\t10\t10\t10\t10\tgolem\t\t\t1\t1\t1\t1",
+			"9700\tVyrewatch\t100\t1\t0\t10\t10\t10\t10\t10\t10\t10\tvampyre2\t\t\t1\t1\t1\t1",
+			"265\tBlue dragon\t95\t1\t0\t0\t70\t70\t60\t50\t50\t10\tdragon,fiery\twater:50\t\t1\t1\t1\t1"));
 		blueDragon = stats.get(265, "Blue dragon");
 		kalphiteQueen = stats.get(963, "Kalphite Queen");
 		revenant = stats.get(7881, "Revenant demon");
@@ -156,7 +156,7 @@ public class HitChanceTest
 	{
 		assertEquals(114, HitChance.twistedBowPercent(vorkath));
 		NpcStats.Npc strong = new NpcStats(Collections.singletonList(
-			"1\tStrong\t200\t250\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\t1")).get(1, null);
+			"1\tStrong\t200\t250\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\t1\t1\t1\t1")).get(1, null);
 		assertEquals(140, HitChance.twistedBowPercent(strong));
 	}
 
@@ -278,6 +278,20 @@ public class HitChanceTest
 		me.weaponName = "Tzhaar-ket-om";
 		me.worn = Arrays.asList("Obsidian helmet", "Obsidian platebody", "Obsidian platelegs");
 		assertEquals(base + base / 10, HitChance.attackRoll(me, flick, demon));
+	}
+
+	@Test
+	public void kerisPartisanOfTheSunHitsToaMonstersUnderAQuarterHealthBetter()
+	{
+		WeaponStyles.Style flick = WEAPONS.style(4151, "Abyssal whip", 0);
+		NpcStats.Npc toa = new NpcStats(Collections.singletonList(
+			"11750\tZebak\t70\t100\t0\t0\t0\t0\t0\t0\t0\t0\t\t\ttoa\t1\t1\t1\t1")).get(11750, null);
+		long base = 129 * 196;
+		me.weaponName = "Keris partisan of the sun";
+		assertEquals(base, HitChance.attackRoll(me, flick, toa));
+		me.targetBelowQuarterHealth = true;
+		assertEquals(base * 5 / 4, HitChance.attackRoll(me, flick, toa));
+		assertEquals("only in ToA", base, HitChance.attackRoll(me, flick, demon));
 	}
 
 	@Test
@@ -403,9 +417,9 @@ public class HitChanceTest
 	public void monstersWithTheirOwnRules()
 	{
 		NpcStats stats = new NpcStats(Arrays.asList(
-			"5916\tSpawn\t10\t1\t0\t0\t0\t0\t-10\t0\t0\t0\t\t\talways-hit\t1",
-			"12814\tFremennik warband archer\t80\t110\t150\t0\t0\t0\t75\t50\t50\t50\t\t\talways-hit-melee\t1",
-			"8917\tFragment of Seren\t102\t102\t0\t320\t220\t320\t10\t480\t480\t480\t\t\tmagic-uses-defence\t1"));
+			"5916\tSpawn\t10\t1\t0\t0\t0\t0\t-10\t0\t0\t0\t\t\talways-hit\t1\t1\t1\t1",
+			"12814\tFremennik warband archer\t80\t110\t150\t0\t0\t0\t75\t50\t50\t50\t\t\talways-hit-melee\t1\t1\t1\t1",
+			"8917\tFragment of Seren\t102\t102\t0\t320\t220\t320\t10\t480\t480\t480\t\t\tmagic-uses-defence\t1\t1\t1\t1"));
 		WeaponStyles.Style flick = WEAPONS.style(4151, "Abyssal whip", 0);
 		assertEquals(1, HitChance.of(me, flick, stats.get(5916, "Spawn"), 10, 1), D);
 		NpcStats.Npc archer = stats.get(12814, "Fremennik warband archer");
@@ -443,7 +457,7 @@ public class HitChanceTest
 	public void scurriussRatsAreAlwaysHitButNotByAClickedSpell()
 	{
 		NpcStats.Npc rat = new NpcStats(Collections.singletonList(
-			"7223\tGiant rat (Scurrius)\t10\t1\t0\t0\t0\t0\t0\t0\t0\t0\trat\t\talways-hit-not-clicked\t1"))
+			"7223\tGiant rat (Scurrius)\t10\t1\t0\t0\t0\t0\t0\t0\t0\t0\trat\t\talways-hit-not-clicked\t1\t1\t1\t1"))
 			.get(7223, null);
 		WeaponStyles.Style flick = WEAPONS.style(4151, "Abyssal whip", 0);
 		assertEquals(1, HitChance.of(me, flick, rat, 10, 1), D);

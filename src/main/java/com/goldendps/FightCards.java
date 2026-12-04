@@ -1,11 +1,11 @@
 package com.goldendps;
 
-import static com.goldendps.PanelWidgets.GOLD;
 import static com.goldendps.PanelWidgets.actionRow;
 import static com.goldendps.PanelWidgets.bold;
 import static com.goldendps.PanelWidgets.line;
 import static com.goldendps.PanelWidgets.section;
 import static com.goldendps.PanelWidgets.small;
+import com.goldendps.model.AttackSource;
 import com.goldendps.model.BossRecords;
 import com.goldendps.model.FightReport;
 import com.goldendps.model.Format;
@@ -21,7 +21,6 @@ import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
-import net.runelite.client.ui.ColorScheme;
 
 /** The cards of the panel's fight details: the summary, one per player and one per target. Swing thread only. */
 final class FightCards
@@ -38,18 +37,19 @@ final class FightCards
 		for (String[] boss : bossTimes)
 		{
 			String tag = boss[2];
-			card.add(line(boss[0], boss[1] + (tag.isEmpty() ? "" : "  " + tag), tag.startsWith("NEW") ? GOLD : null));
+			Color highlight = tag.startsWith("NEW") ? PanelTheme.current().heading : null;
+			card.add(line(boss[0], boss[1] + (tag.isEmpty() ? "" : "  " + tag), highlight));
 		}
 		return card;
 	}
 
 	/** A card with {label, value} lines. */
-	static JPanel lines(List<String[]> lines)
+	static JPanel defenceLines(List<GoldenDpsPanel.DefenceLine> lines)
 	{
 		JPanel card = section();
-		for (String[] l : lines)
+		for (GoldenDpsPanel.DefenceLine l : lines)
 		{
-			card.add(line(l[0], l[1]));
+			card.add(line(l.label, l.value, l.color.color()));
 		}
 		return card;
 	}
@@ -58,7 +58,7 @@ final class FightCards
 	{
 		FightReport r = d.report;
 		JPanel card = section();
-		card.add(bold(r.getTitle(), GOLD));
+		card.add(bold(r.getTitle(), PanelTheme.current().heading));
 		card.add(line("Time", Format.preciseDuration(r.getDurationMs()) + (d.paused ? " (paused)" : d.running ? " (live)" : "")));
 		if (d.fights > 0)
 		{
@@ -86,7 +86,7 @@ final class FightCards
 		{
 			String label = killLine[0];
 			String value = killLine[1];
-			card.add(line(label, value, value.contains("NEW") ? GOLD : null));
+			card.add(line(label, value, value.contains("NEW") ? PanelTheme.current().heading : null));
 		}
 		if (d.endReason != null && d.fights == 0)
 		{
@@ -111,8 +111,8 @@ final class FightCards
 		Set<String> openSources, Consumer<String> toggleSource)
 	{
 		JPanel card = section();
-		Color nameColor = row.kind == PlayerKind.LOCAL ? GOLD
-			: row.kind == PlayerKind.PARTY ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR;
+		Color nameColor = row.kind == PlayerKind.LOCAL ? PanelTheme.current().heading
+			: row.kind == PlayerKind.PARTY ? PanelTheme.current().value : PanelTheme.current().label;
 		String name = (row.isEstimate() ? "~" : "") + row.name
 			+ (row.kind == PlayerKind.LOCAL ? " (you)" : row.isEstimate() ? " (guess)" : "");
 		card.add(bold(name, nameColor));
@@ -133,6 +133,10 @@ final class FightCards
 		}
 		card.add(line("Biggest hit", String.valueOf(row.biggestHit)));
 		card.add(line("Accuracy", Format.accuracy(row.hits, row.misses)));
+		if (row.sources.stream().anyMatch(source -> AttackSource.isThrall(source.name)))
+		{
+			card.add(line("  without thrall hits", ""));
+		}
 		addSources(card, row.name, row.sources, "  ", openSources, toggleSource);
 		if (row.isEstimate())
 		{
@@ -162,16 +166,17 @@ final class FightCards
 		{
 			String key = sourceKey(owner, source.name);
 			boolean open = openSources.contains(key);
+			Color color = CombatColor.ofSource(source.name).color();
 			JComponent l = line(indent + (open ? "- " : "+ ") + source.name,
-				Format.amount(source.damage) + "  (" + Format.percent(source.percent) + ")");
+				Format.amount(source.damage) + "  (" + Format.percent(source.percent) + ")", color);
 			l.setToolTipText(String.format("%s: %d hits, %d misses, biggest %d, average %.1f per attack. Click for accuracy.",
 				source.name, source.hits, source.misses, source.biggestHit, source.average()));
 			PanelWidgets.clickable(l, () -> toggleSource.accept(key));
 			card.add(l);
 			if (open)
 			{
-				card.add(line(indent + "    Accuracy", Format.accuracy(source.hits, source.misses)));
-				card.add(line(indent + "    Biggest hit", String.valueOf(source.biggestHit)));
+				card.add(line(indent + "    Accuracy", Format.accuracy(source.hits, source.misses), color));
+				card.add(line(indent + "    Biggest hit", String.valueOf(source.biggestHit), color));
 			}
 		}
 	}
@@ -196,7 +201,7 @@ final class FightCards
 		Runnable reset)
 	{
 		MonsterStats.Monster m = e.stats;
-		card.add(actionRow(small("  Personal bests and stats", ColorScheme.LIGHT_GRAY_COLOR), "reset",
+		card.add(actionRow(small("  Personal bests and stats", PanelTheme.current().label), "reset",
 			"Delete the personal bests and stats of " + e.name, reset));
 		addBest(card, "Solo", e.solo);
 		addBest(card, "Party", e.party);
@@ -255,7 +260,7 @@ final class FightCards
 	{
 		JPanel card = section();
 		String tags = (target.boss ? " [boss]" : "") + (target.died ? " [dead]" : "");
-		card.add(bold(target.name + tags, Color.WHITE));
+		card.add(bold(target.name + tags, PanelTheme.current().value));
 		card.add(line("Total", Format.amount(target.total)));
 		for (Map.Entry<String, Long> byPlayer : target.byPlayer.entrySet())
 		{

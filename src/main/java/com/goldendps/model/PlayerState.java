@@ -44,6 +44,8 @@ public class PlayerState
 	public boolean standardSpellbook;
 	/** The monster is on your slayer task (from RuneLite's Slayer plugin). */
 	public boolean onTask;
+	/** The monster has under a quarter of its health left: the Keris partisan of the sun hits better in ToA. */
+	public boolean targetBelowQuarterHealth;
 	/** Names of the items you wear. */
 	public List<String> worn = new ArrayList<>();
 }

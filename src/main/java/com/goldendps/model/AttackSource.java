@@ -1,5 +1,7 @@
 package com.goldendps.model;
 
+import java.util.Locale;
+
 /**
  * Works out what made each of your hits: the weapon, a special attack or a spell you clicked.
  * Used for the damage breakdown per weapon, special attack and spell.
@@ -13,6 +15,10 @@ package com.goldendps.model;
 public class AttackSource
 {
 	public static final String UNARMED = "Unarmed";
+	public static final String CANNON = "Dwarf multicannon";
+	public static final String GHOSTLY_THRALL = "Ghostly thrall";
+	public static final String SKELETAL_THRALL = "Skeletal thrall";
+	public static final String ZOMBIFIED_THRALL = "Zombified thrall";
 	/** A clicked spell counts for an attack that starts within this many ticks (you may walk first). */
 	static final int SPELL_TICKS = 20;
 	/** A hit belongs to the last attack when it lands within this many ticks. */
@@ -93,6 +99,26 @@ public class AttackSource
 			return lastAttack;
 		}
 		return weaponName(weaponNow);
+	}
+
+	/**
+	 * The source of a thrall's hits, by its spell ("Resurrect Greater Ghost" gives "Ghostly thrall"); each kind
+	 * shows on its own line.
+	 */
+	public static String thrall(String spell)
+	{
+		String name = spell.toLowerCase(Locale.ROOT);
+		if (name.contains("ghost"))
+		{
+			return GHOSTLY_THRALL;
+		}
+		return name.contains("skelet") ? SKELETAL_THRALL : ZOMBIFIED_THRALL;
+	}
+
+	/** Thralls fight on their own: their damage counts, but not for your accuracy. */
+	public static boolean isThrall(String source)
+	{
+		return GHOSTLY_THRALL.equals(source) || SKELETAL_THRALL.equals(source) || ZOMBIFIED_THRALL.equals(source);
 	}
 
 	public void reset()

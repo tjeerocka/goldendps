@@ -47,6 +47,19 @@ public interface GoldenDpsConfig extends Config
 	@ConfigSection(name = "Fun", description = "Extras for group fights", position = 3)
 	String funSection = "fun";
 
+	String THEME_KEY = "panelTheme";
+
+	@ConfigItem(
+		keyName = THEME_KEY,
+		name = "Theme",
+		description = "The colors of the side panel, and of lowered defence and thralls above monsters",
+		position = 0
+	)
+	default PanelTheme panelTheme()
+	{
+		return PanelTheme.CLASSIC;
+	}
+
 	// Boss only, Show and Data are set in the overlay right-click menu and the panel; hidden here
 	@ConfigItem(
 		keyName = BOSS_ONLY_KEY,

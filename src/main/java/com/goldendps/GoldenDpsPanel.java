@@ -1,6 +1,5 @@
 package com.goldendps;
 
-import static com.goldendps.PanelWidgets.GOLD;
 import static com.goldendps.PanelWidgets.actionRow;
 import static com.goldendps.PanelWidgets.bold;
 import static com.goldendps.PanelWidgets.button;
@@ -66,6 +65,21 @@ class GoldenDpsPanel extends PluginPanel
 		}
 	}
 
+	/** One line of the Defence section. */
+	static final class DefenceLine
+	{
+		final String label;
+		final String value;
+		final CombatColor color;
+
+		DefenceLine(String label, String value, CombatColor color)
+		{
+			this.label = label;
+			this.value = value;
+			this.color = color;
+		}
+	}
+
 	/** Everything the panel shows, built on the client thread. */
 	static class Data
 	{
@@ -84,8 +98,8 @@ class GoldenDpsPanel extends PluginPanel
 		List<String[]> killLines = new ArrayList<>();
 		/** In a raid: {boss, time, "PB 1:50" / "NEW PB!" / ""} for every boss so far. */
 		List<String[]> bossTimes = new ArrayList<>();
-		/** {label, value} lines of the monsters whose defence special attacks lowered. */
-		List<String[]> defence = new ArrayList<>();
+		/** Your hit chance and the monsters whose defence special attacks lowered. */
+		List<DefenceLine> defence = new ArrayList<>();
 		/**
 		 * Every monster, raid and Barrows run with its personal bests and stats, last kill first. Transient: the
 		 * plugin compares the rest as JSON and this list by reference.
@@ -155,11 +169,11 @@ class GoldenDpsPanel extends PluginPanel
 		this.plugin = plugin;
 		this.partyPanel = new GoldenDpsPartyPanel(plugin);
 		setBorder(new EmptyBorder(8, 8, 8, 8));
-		setBackground(ColorScheme.DARK_GRAY_COLOR);
+		setBackground(PanelTheme.current().background);
 		setLayout(new BorderLayout(0, 8));
 
 		JPanel top = new JPanel(new GridLayout(0, 1, 0, 4));
-		top.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		top.setBackground(PanelTheme.current().background);
 
 		fightBox.setFocusable(false);
 		fightBox.addActionListener(e ->
@@ -174,7 +188,7 @@ class GoldenDpsPanel extends PluginPanel
 		});
 		top.add(fightBox);
 
-		bossOnlyBox.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		bossOnlyBox.setBackground(PanelTheme.current().background);
 		bossOnlyBox.setFocusable(false);
 		bossOnlyBox.addActionListener(e ->
 		{
@@ -188,9 +202,9 @@ class GoldenDpsPanel extends PluginPanel
 		top.add(reportButtons());
 
 		content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-		content.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		content.setBackground(PanelTheme.current().background);
 		monsterPanel.setLayout(new BoxLayout(monsterPanel, BoxLayout.Y_AXIS));
-		monsterPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		monsterPanel.setBackground(PanelTheme.current().background);
 		JPanel sections = new JPanel(new BorderLayout());
 		sections.setOpaque(false);
 		sections.add(content, BorderLayout.NORTH);
@@ -218,7 +232,7 @@ class GoldenDpsPanel extends PluginPanel
 	private JComponent fightButtons()
 	{
 		JPanel buttons = new JPanel(new GridLayout(1, 3, 4, 0));
-		buttons.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		buttons.setBackground(PanelTheme.current().background);
 		buttons.add(button("End fight", "End the running fight now", plugin::endFight));
 		buttons.add(button("New session", "Start a new session total", plugin::resetSession));
 		buttons.add(button("Clear", "Delete all saved fights", this::confirmClearHistory));
@@ -245,10 +259,10 @@ class GoldenDpsPanel extends PluginPanel
 	private JComponent reportButtons()
 	{
 		JPanel row = new JPanel(new BorderLayout(4, 0));
-		row.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		row.add(small("Report:", ColorScheme.LIGHT_GRAY_COLOR), BorderLayout.WEST);
+		row.setBackground(PanelTheme.current().background);
+		row.add(small("Report:", PanelTheme.current().label), BorderLayout.WEST);
 		JPanel buttons = new JPanel(new GridLayout(1, ReportKind.values().length, 4, 0));
-		buttons.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		buttons.setBackground(PanelTheme.current().background);
 		for (ReportKind kind : ReportKind.values())
 		{
 			String text = kind.label.replace(" damage", "");
@@ -292,7 +306,7 @@ class GoldenDpsPanel extends PluginPanel
 
 	private JComponent tabBar()
 	{
-		JLabel title = bold("GoldenDPS", GOLD);
+		JLabel title = bold("GoldenDPS", PanelTheme.current().heading);
 		meterTab.addActionListener(e -> showTab(TAB_METER));
 		partyTab.addActionListener(e -> showTab(TAB_PARTY));
 		JPanel tabs = new JPanel(new GridLayout(1, 2, 0, 0));
@@ -328,9 +342,10 @@ class GoldenDpsPanel extends PluginPanel
 
 	private static void styleTab(JButton b, boolean selected)
 	{
-		b.setForeground(selected ? GOLD : ColorScheme.LIGHT_GRAY_COLOR);
+		b.setForeground(selected ? PanelTheme.current().heading : PanelTheme.current().label);
 		b.setBorder(BorderFactory.createCompoundBorder(
-			BorderFactory.createMatteBorder(0, 0, 2, 0, selected ? GOLD : ColorScheme.MEDIUM_GRAY_COLOR),
+			BorderFactory.createMatteBorder(0, 0, 2, 0,
+				selected ? PanelTheme.current().heading : ColorScheme.MEDIUM_GRAY_COLOR),
 			BorderFactory.createEmptyBorder(4, 0, 4, 0)));
 	}
 
@@ -358,7 +373,7 @@ class GoldenDpsPanel extends PluginPanel
 		{
 			JPanel run = section();
 			run.add(line("Barrows run", (d.barrowsRunPaused ? "paused " : "") + d.barrowsRunTime,
-				d.barrowsRunPaused ? Color.YELLOW : GOLD));
+				d.barrowsRunPaused ? Color.YELLOW : PanelTheme.current().heading));
 			content.add(run);
 		}
 		addPerHour(d.killRates);
@@ -404,7 +419,7 @@ class GoldenDpsPanel extends PluginPanel
 		if (!d.defence.isEmpty() && addHeading("Defence", Part.DEFENCE, 0))
 		{
 			content.add(Box.createVerticalStrut(4));
-			content.add(FightCards.lines(d.defence));
+			content.add(FightCards.defenceLines(d.defence));
 		}
 
 		List<FightReport.PlayerRow> rows = new ArrayList<>(r.getRows());
@@ -431,6 +446,14 @@ class GoldenDpsPanel extends PluginPanel
 	}
 
 	/** Every monster you killed; a click opens its personal bests and stats. */
+	/** A new theme: what is built so far takes its colors, and the Monster stats are built again. */
+	void recolor(PanelTheme from, PanelTheme to)
+	{
+		PanelWidgets.recolor(this, from, to);
+		monsterPanelFor = null;
+		repaint();
+	}
+
 	private void updateMonsterStats(List<MonsterStats.Entry> entries)
 	{
 		if (entries == monsterPanelFor)
@@ -581,7 +604,7 @@ class GoldenDpsPanel extends PluginPanel
 			return;
 		}
 		JPanel card = section();
-		card.add(toggleRow(bold(title, Color.WHITE), part, count));
+		card.add(toggleRow(bold(title, PanelTheme.current().value), part, count));
 		for (KillRates.Rate rate : rates)
 		{
 			if (rate.kind == kind && isOpen(part))
@@ -606,7 +629,7 @@ class GoldenDpsPanel extends PluginPanel
 	private boolean addHeading(String text, Part part, int count)
 	{
 		content.add(Box.createVerticalStrut(content.getComponentCount() == 0 ? 0 : 10));
-		content.add(toggleRow(bold(text, GOLD), part, count));
+		content.add(toggleRow(bold(text, PanelTheme.current().heading), part, count));
 		return part == null || isOpen(part);
 	}
 

@@ -7,26 +7,25 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Your cannon's hits look like your own hits, so this remembers when each of your cannonballs lands on a
- * monster: a hit of yours on that monster at that moment is the cannon's. Client thread only.
+ * Your cannon's and thrall's hits look like your own hits, so this remembers when each of their attacks lands on
+ * a monster: a hit of yours on that monster at that moment is theirs. Client thread only.
  */
-public class CannonHits
+public class LandingHits
 {
-	public static final String CANNON = "Dwarf multicannon";
-	/** A cannonball and its hitsplat can be a tick apart. */
+	/** An attack and its hitsplat can be a tick apart. */
 	static final int TICKS_EARLY_OR_LATE = 1;
 
-	/** Target key to the ticks your cannonballs land on it. */
+	/** Target key to the ticks the attacks land on it. */
 	private final Map<String, List<Integer>> landing = new HashMap<>();
 
-	/** Your cannon fired at this monster; the ball lands at this tick. */
-	public void fired(String targetKey, int landTick)
+	/** An attack on this monster lands at this tick. */
+	public void lands(String targetKey, int landTick)
 	{
 		landing.computeIfAbsent(targetKey, k -> new ArrayList<>()).add(landTick);
 	}
 
-	/** A hit of yours on this monster now: true when it is a cannonball (each ball counts once). */
-	public boolean isCannonHit(String targetKey, int tick)
+	/** A hit of yours on this monster now: true when it is one of these attacks (each counts once). */
+	public boolean isLanding(String targetKey, int tick)
 	{
 		List<Integer> ticks = landing.get(targetKey);
 		if (ticks == null)

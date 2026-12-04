@@ -61,11 +61,13 @@ class TargetHitChance
 	private final DefenceDrains defence;
 	private final RaidScaling raid;
 	private final CombatEvents combat;
+	private final YourSpells spells;
 	private final Bosses bosses;
 	private final RecentTarget<NPC> recentTarget = new RecentTarget<>();
 
 	TargetHitChance(Client client, ItemManager itemManager, SlayerPluginService slayer, NpcStats npcStats,
-		WeaponStyles weaponStyles, DefenceDrains defence, RaidScaling raid, CombatEvents combat, Bosses bosses)
+		WeaponStyles weaponStyles, DefenceDrains defence, RaidScaling raid, CombatEvents combat, YourSpells spells,
+		Bosses bosses)
 	{
 		this.client = client;
 		this.itemManager = itemManager;
@@ -75,6 +77,7 @@ class TargetHitChance
 		this.defence = defence;
 		this.raid = raid;
 		this.combat = combat;
+		this.spells = spells;
 		this.bosses = bosses;
 	}
 
@@ -91,11 +94,14 @@ class TargetHitChance
 		PlayerState state = readPlayer();
 		// RuneLite's Slayer plugin knows the monsters of your task (none when that plugin is off)
 		state.onTask = slayer.getTargets().contains(npc);
+		// the health bar is in steps (often 30), so near a quarter this is a close guess
+		state.targetBelowQuarterHealth = npc.getHealthRatio() >= 0 && npc.getHealthScale() > 0
+			&& npc.getHealthRatio() * 4 < npc.getHealthScale();
 		state.specialAttack = client.getVarpValue(VarPlayerID.SA_ATTACK) == 1;
 		state.clickedSpell = combat.clickedSpell();
-		state.autocastElement = combat.autocastElement();
-		state.autocastDemonbane = combat.autocastDemonbane();
-		state.markOfDarkness = combat.markOfDarkness();
+		state.autocastElement = spells.autocastElement();
+		state.autocastDemonbane = spells.autocastDemonbane();
+		state.markOfDarkness = spells.markOfDarkness();
 		state.soulreaperStacks = combat.soulreaperStacks();
 		state.inWilderness = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1;
 		state.standardSpellbook = client.getVarbitValue(VarbitID.SPELLBOOK) == 0;
@@ -112,7 +118,8 @@ class TargetHitChance
 		{
 			return new Result(key, name, true, 1, 1);
 		}
-		return new Result(key, name, state.specialAttack, HitChance.of(state, style, stats, defenceNow, magicNow),
+		NpcStats.Npc statsNow = lowered == null ? stats : stats.withMagicBonus(lowered.getMagicBonusCurrent());
+		return new Result(key, name, state.specialAttack, HitChance.of(state, style, statsNow, defenceNow, magicNow),
 			HitChance.of(state, style, stats, stats.defence, stats.magicLevel));
 	}
 

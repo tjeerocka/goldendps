@@ -46,6 +46,10 @@ public class NpcStats
 		private final Set<String> rules;
 		/** The Tombs of Amascut raid level: it makes the defence roll bigger. 0 outside ToA. */
 		public final int toaLevel;
+		/** Levels some specs lower after the defence (Bandos godsword, Barrelchest anchor). */
+		public final int attackLevel;
+		public final int strengthLevel;
+		public final int rangedLevel;
 
 		Npc(String[] cells)
 		{
@@ -66,10 +70,18 @@ public class NpcStats
 			weaknessPercent = weakness.length == 2 ? Integer.parseInt(weakness[1]) : 0;
 			rules = new HashSet<>(Arrays.asList(cells[14].split(",")));
 			toaLevel = 0;
+			attackLevel = Integer.parseInt(cells[16]);
+			strengthLevel = Integer.parseInt(cells[17]);
+			rangedLevel = Integer.parseInt(cells[18]);
 		}
 
 		/** A copy with the stats a raid gives it. */
 		Npc(Npc from, int defence, int magicLevel, int toaLevel)
+		{
+			this(from, defence, magicLevel, from.magic, toaLevel);
+		}
+
+		private Npc(Npc from, int defence, int magicLevel, int magic, int toaLevel)
 		{
 			name = from.name;
 			this.defence = defence;
@@ -78,7 +90,7 @@ public class NpcStats
 			stab = from.stab;
 			slash = from.slash;
 			crush = from.crush;
-			magic = from.magic;
+			this.magic = magic;
 			light = from.light;
 			standard = from.standard;
 			heavy = from.heavy;
@@ -87,6 +99,15 @@ public class NpcStats
 			weaknessPercent = from.weaknessPercent;
 			rules = from.rules;
 			this.toaLevel = toaLevel;
+			attackLevel = from.attackLevel;
+			strengthLevel = from.strengthLevel;
+			rangedLevel = from.rangedLevel;
+		}
+
+		/** A copy whose magic defence bonus a special attack lowered (Eye of ayak). */
+		public Npc withMagicBonus(int magic)
+		{
+			return magic == this.magic ? this : new Npc(this, defence, magicLevel, magic, toaLevel);
 		}
 
 		public boolean is(String attribute)

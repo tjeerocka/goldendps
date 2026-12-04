@@ -38,6 +38,12 @@ public class TargetDamage
 		}
 	}
 
+	/** Damage that is not one of your attacks (your thrall): not counted for accuracy or biggest hit. */
+	public void addPassiveDamage(int amount)
+	{
+		damage += Math.max(0, amount);
+	}
+
 	private void countAttack(boolean hit)
 	{
 		if (hit)

@@ -18,13 +18,11 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
-import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 
 /** The small Swing pieces both panel tabs are built from. Swing thread only. */
 final class PanelWidgets
 {
-	static final Color GOLD = new Color(255, 196, 0);
 
 	private PanelWidgets()
 	{
@@ -62,7 +60,7 @@ final class PanelWidgets
 	static JLabel note(String text)
 	{
 		JLabel l = new JLabel(text);
-		l.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		l.setForeground(PanelTheme.current().label);
 		l.setAlignmentX(JComponent.LEFT_ALIGNMENT);
 		return l;
 	}
@@ -79,7 +77,7 @@ final class PanelWidgets
 				return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
 			}
 		};
-		p.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		p.setBackground(PanelTheme.current().card);
 		p.setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 6));
 		p.setAlignmentX(JComponent.LEFT_ALIGNMENT);
 		return p;
@@ -102,7 +100,7 @@ final class PanelWidgets
 		{
 			return row;
 		}
-		row.add(small(action, ColorScheme.LIGHT_GRAY_COLOR), BorderLayout.EAST);
+		row.add(small(action, PanelTheme.current().label), BorderLayout.EAST);
 		row.setToolTipText(tip);
 		clickable(row, onClick);
 		return row;
@@ -165,10 +163,10 @@ final class PanelWidgets
 		JPanel p = new JPanel(new BorderLayout());
 		p.setOpaque(false);
 		JLabel keyLabel = new JLabel(key);
-		keyLabel.setForeground(highlight != null ? highlight : ColorScheme.LIGHT_GRAY_COLOR);
+		keyLabel.setForeground(highlight != null ? highlight : PanelTheme.current().label);
 		keyLabel.setFont(FontManager.getRunescapeSmallFont());
 		JLabel valueLabel = new JLabel(value);
-		valueLabel.setForeground(highlight != null ? highlight : Color.WHITE);
+		valueLabel.setForeground(highlight != null ? highlight : PanelTheme.current().value);
 		valueLabel.setFont(FontManager.getRunescapeSmallFont());
 		// in the center the key gets what the value leaves and ends with "..." instead of overlapping it
 		keyLabel.setToolTipText(key);
@@ -176,5 +174,44 @@ final class PanelWidgets
 		p.add(valueLabel, BorderLayout.EAST);
 		p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 16));
 		return p;
+	}
+
+	/** Gives a component and everything in it the new theme's colors in place of the old theme's. */
+	static void recolor(Component component, PanelTheme from, PanelTheme to)
+	{
+		component.setBackground(swap(component.getBackground(), from, to));
+		component.setForeground(swap(component.getForeground(), from, to));
+		if (component instanceof Container)
+		{
+			for (Component child : ((Container) component).getComponents())
+			{
+				recolor(child, from, to);
+			}
+		}
+	}
+
+	private static Color swap(Color color, PanelTheme from, PanelTheme to)
+	{
+		if (color == null)
+		{
+			return null;
+		}
+		if (color.equals(from.background))
+		{
+			return to.background;
+		}
+		if (color.equals(from.card))
+		{
+			return to.card;
+		}
+		if (color.equals(from.heading))
+		{
+			return to.heading;
+		}
+		if (color.equals(from.label))
+		{
+			return to.label;
+		}
+		return color.equals(from.value) ? to.value : color;
 	}
 }

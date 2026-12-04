@@ -17,12 +17,15 @@ A DPS, damage and healing meter for groups and individuals.
 - **Personal bests and monster stats** per boss, raid and Barrows run, solo and party kept apart.
 - **Raids and Barrows**: the whole raid or run is one fight, and every boss or brother also gets its own.
 - **Defence**: after a spec that lowers defence (DWH, Elder maul, BGS, Arclight and more), the monster shows
-  its defence above its head ("Def 120 / 246"). Counts your party's specs, boss limits and raid scaling.
+  its defence above its head: "Def 120/246" in red, and its magic defence in blue ("Magic defence 130/150") after Seercull,
+  Accursed sceptre or Eye of ayak. Counts your party's specs, boss limits and raid scaling.
 - **Hit chance**: your chance to hit the monster you attack ("Hit chance 78%"), with the game's formula:
   levels, prayers, gear, attack style, set effects, slayer task and the monster's defence after specs. With
   your special attack on, it shows the spec's chance. Uses RuneLite's Slayer plugin for your task.
 - **Report to party**: sends the damage or healing to the RuneLite party chat. The party leader sends a
   report after every boss kill (setting **Auto boss report**).
+- **Themes**: Classic, Golden, Midnight or Colour-blind friendly (orange, blue and white instead of red and green)
+  for the side panel and the colors above monsters (setting **Theme**).
 - **Fun extras** in group fights: a crown over the MVP and a burger or fries over the top healers.
 
 ## Good to know

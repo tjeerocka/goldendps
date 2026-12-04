@@ -36,7 +36,6 @@ import net.runelite.api.GameState;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
-import net.runelite.api.WorldView;
 import net.runelite.api.events.AnimationChanged;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
@@ -46,6 +45,7 @@ import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.NpcDespawned;
+import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.events.OverheadTextChanged;
 import net.runelite.api.events.ProjectileMoved;
 import net.runelite.api.events.StatChanged;
@@ -90,6 +90,8 @@ import net.runelite.client.util.Text;
 public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 {
 	private static final int PANEL_EVERY_TICKS = 2;
+	/** NPCs further away than this left your view (the game shows about 15 tiles around you). */
+	private static final int OUT_OF_VIEW_TILES = 12;
 	private static final String PANEL_TOGGLES_KEY = "panelToggles";
 
 	@Inject
@@ -153,6 +155,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	private final Bosses bosses = new Bosses();
 	private final TargetMatcher matcher = new TargetMatcher();
 	private final FunEffects fun = new FunEffects();
+	private FunLineChat funLineChat;
 	/** Kept over plugin restarts, like the game chat it is read from. */
 	private final KillCounts killCounts = new KillCounts();
 	private final RaidPoints raidPoints = new RaidPoints();
@@ -161,6 +164,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	private FightStorage storage;
 	private PartyUpdates partyUpdates;
 	private CombatEvents combat;
+	private HelperHits helpers;
+	private YourSpells spells;
 	private RaidFights raids;
 	private PartyReports reports;
 	private MeterViews views;
@@ -180,7 +185,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	private volatile FightReport overlayCache;
 	private volatile BossMeter bossCache;
 	/** Target key to the lines above that NPC. */
-	private volatile Map<String, String[]> defenceCache = Collections.emptyMap();
+	private volatile Map<String, DefenceLabel> defenceCache = Collections.emptyMap();
 	/** Worked out on the client thread: the overlay must not read the fight history. */
 	private volatile boolean overallGoingOn;
 	private volatile boolean overallPaused;
@@ -203,6 +208,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		wsClient.registerMessage(GoldenDpsUpdate.class);
 		wsClient.registerMessage(GoldenDpsPartyMessage.class);
 
+		PanelTheme.use(config.panelTheme());
 		panel = new GoldenDpsPanel(this);
 		navButton = NavigationButton.builder()
 			.tooltip("GoldenDPS")
@@ -232,12 +238,15 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		NpcStats npcStats = NpcStats.load();
 		defence = new DefenceDrains(npcStats, raidScaling);
 		partyUpdates = new PartyUpdates(client, partyService, party, config, tracker, bosses, matcher, defence);
+		helpers = new HelperHits(client);
+		spells = new YourSpells(client);
 		combat = new CombatEvents(client, partyService, config, tracker, bosses, matcher, healing, barrows, party,
-			partyUpdates, defence);
+			partyUpdates, defence, helpers);
 		hitChance = new TargetHitChance(client, itemManager, slayer, npcStats, WeaponStyles.load(), defence,
-			raidScaling, combat, bosses);
+			raidScaling, combat, spells, bosses);
 		raids = new RaidFights(client, chat, tracker);
 		reports = new PartyReports(config, partyService, party, chat, storage, killCounts, raidPoints);
+		funLineChat = new FunLineChat(client, config, fun);
 		views = new MeterViews(config, tracker, storage, new BossHealth(client), barrows, party, fun, defence);
 	}
 
@@ -274,6 +283,10 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	{
 		if (GoldenDpsConfig.GROUP.equals(e.getGroup()))
 		{
+			if (GoldenDpsConfig.THEME_KEY.equals(e.getKey()))
+			{
+				useTheme();
+			}
 			clientThread.invoke(() ->
 			{
 				refreshOverlay();
@@ -283,6 +296,18 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 					chat.recolorOldMessages();
 				}
 			});
+		}
+	}
+
+	/** The panel keeps what it built so far, so it takes the new colors in place. */
+	private void useTheme()
+	{
+		PanelTheme old = PanelTheme.current();
+		PanelTheme.use(config.panelTheme());
+		GoldenDpsPanel p = panel;
+		if (p != null)
+		{
+			SwingUtilities.invokeLater(() -> p.recolor(old, PanelTheme.current()));
 		}
 	}
 
@@ -297,18 +322,20 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	@Subscribe
 	public void onGraphicChanged(GraphicChanged e)
 	{
-		combat.graphicChanged(e.getActor());
+		spells.graphicChanged(e.getActor());
 	}
 
 	@Subscribe
 	public void onProjectileMoved(ProjectileMoved e)
 	{
-		combat.projectileMoved(e.getProjectile());
+		helpers.projectileMoved(e.getProjectile());
+		spells.projectileMoved(e.getProjectile());
 	}
 
 	@Subscribe
 	public void onAnimationChanged(AnimationChanged e)
 	{
+		helpers.animationChanged(e.getActor());
 		combat.animationChanged(e.getActor());
 	}
 
@@ -345,6 +372,10 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			{
 				healing.healOtherCast(tick);
 			}
+			else if (target.startsWith("Resurrect"))
+			{
+				helpers.thrallCast(tick, target);
+			}
 			else if (target.contains("->"))
 			{
 				combat.spellCastClicked(tick, target);
@@ -361,46 +392,26 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		}
 	}
 
-	/** While GoldenDPS shows a line over a player, their typed chat only shows in the chatbox. */
 	@Subscribe
 	public void onOverheadTextChanged(OverheadTextChanged e)
 	{
-		if (e.getActor() instanceof Player && hasFunLine((Player) e.getActor()))
-		{
-			e.getActor().setOverheadText("");
-		}
-	}
-
-	private boolean hasFunLine(Player p)
-	{
-		String name = Names.clean(p.getName());
-		return name != null && config.healerSnack() && fun.line(name, System.currentTimeMillis()) != null;
-	}
-
-	/** Hides chat that was already over a head when a GoldenDPS line starts. */
-	private void hideOverheadChat()
-	{
-		WorldView wv = client.getTopLevelWorldView();
-		if (wv == null || !fun.anyone())
-		{
-			return;
-		}
-		for (Player p : wv.players())
-		{
-			String text = p == null ? null : p.getOverheadText();
-			if (text != null && !text.isEmpty() && hasFunLine(p))
-			{
-				p.setOverheadText("");
-			}
-		}
+		funLineChat.overheadTextChanged(e.getActor());
 	}
 
 	@Subscribe
 	public void onNpcDespawned(NpcDespawned e)
 	{
 		NPC npc = e.getNpc();
+		helpers.npcDespawned(npc);
 		String key = TargetMatcher.key(client.getWorld(), npc.getIndex());
-		defence.remove(key);
+		if (npc.isDead() || !isOutOfView(npc))
+		{
+			defence.remove(key);
+		}
+		else
+		{
+			defence.outOfView(client.getTickCount(), key);
+		}
 		if (npc.isDead())
 		{
 			// the fight may end with this death, so take it before
@@ -419,6 +430,23 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	}
 
 	@Subscribe
+	public void onNpcSpawned(NpcSpawned e)
+	{
+		defence.inView(TargetMatcher.key(client.getWorld(), e.getNpc().getIndex()));
+		helpers.npcSpawned(e.getNpc());
+	}
+
+	/**
+	 * Far from you, so it walked out of view and may come back. An NPC that disappears close by (a new phase of
+	 * the Great Olm, for example) starts fresh.
+	 */
+	private boolean isOutOfView(NPC npc)
+	{
+		Player you = client.getLocalPlayer();
+		return you != null && npc.getWorldLocation().distanceTo(you.getWorldLocation()) > OUT_OF_VIEW_TILES;
+	}
+
+	@Subscribe
 	public void onChatMessage(ChatMessage e)
 	{
 		if (e.getType() == ChatMessageType.GAMEMESSAGE)
@@ -429,7 +457,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			raids.gameMessage(now, e.getMessage());
 			barrows.gameMessage(now, e.getMessage(), tracker);
 			takeGameTime(now, e.getMessage());
-			combat.gameMessage(e.getMessage());
+			spells.gameMessage(e.getMessage());
 		}
 	}
 
@@ -466,7 +494,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		raids.tick(now);
 		party.tick(now, raids.isInsideRaid());
 		refreshOverlay();
-		hideOverheadChat();
+		funLineChat.tick();
 		if (++ticks % PANEL_EVERY_TICKS == 0)
 		{
 			showPanel(true);
@@ -505,6 +533,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			String reason = state == GameState.HOPPING ? "World hop" : "Logged out";
 			healing.reset();
 			combat.reset();
+			helpers.reset();
+			spells.reset();
 			matcher.clear();
 			defence.clear();
 			raids.reset();
@@ -628,8 +658,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			client.getVarbitValue(VarbitID.TOA_CLIENT_RAID_LEVEL));
 	}
 
-	/** Target key to the lines above that NPC; read by the defence overlay. */
-	Map<String, String[]> defenceLabels()
+	/** Target key to the text above that NPC; read by the defence overlay. */
+	Map<String, DefenceLabel> defenceLabels()
 	{
 		return defenceCache;
 	}

@@ -1,6 +1,5 @@
 package com.goldendps;
 
-import static com.goldendps.PanelWidgets.GOLD;
 import static com.goldendps.PanelWidgets.bold;
 import static com.goldendps.PanelWidgets.small;
 import java.awt.BorderLayout;
@@ -79,19 +78,19 @@ class GoldenDpsPartyPanel extends JPanel
 	{
 		this.plugin = plugin;
 		setLayout(new BorderLayout(0, 6));
-		setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		setBackground(PanelTheme.current().card);
 		setBorder(BorderFactory.createCompoundBorder(
-			BorderFactory.createMatteBorder(0, 3, 0, 0, GOLD),
+			BorderFactory.createMatteBorder(0, 3, 0, 0, PanelTheme.current().heading),
 			BorderFactory.createEmptyBorder(6, 8, 8, 8)));
 
 		JPanel header = new JPanel(new BorderLayout());
 		header.setOpaque(false);
-		JLabel title = bold("Party", GOLD);
+		JLabel title = bold("Party", PanelTheme.current().heading);
 		status.setFont(FontManager.getRunescapeSmallFont());
 		header.add(title, BorderLayout.WEST);
 		header.add(status, BorderLayout.EAST);
 
-		JLabel nameLabel = small("Party name", ColorScheme.LIGHT_GRAY_COLOR);
+		JLabel nameLabel = small("Party name", PanelTheme.current().label);
 		nameLabel.setToolTipText("Everyone who joins with the same name is in the same party");
 		nameField.setToolTipText("Type a party name (spaces are fine), or press Random");
 		nameField.addActionListener(e -> join());
@@ -165,7 +164,7 @@ class GoldenDpsPartyPanel extends JPanel
 		nameField.setEditable(!v.inParty);
 		randomButton.setEnabled(!v.inParty);
 		joinButton.setEnabled(!v.inParty);
-		joinButton.setBackground(v.inParty ? ColorScheme.DARKER_GRAY_COLOR : ColorScheme.BRAND_ORANGE);
+		joinButton.setBackground(v.inParty ? PanelTheme.current().card : ColorScheme.BRAND_ORANGE);
 		randomButton.setToolTipText(v.inParty ? LEAVE_FIRST : RANDOM_TIP);
 		joinButton.setToolTipText(v.inParty ? LEAVE_FIRST : JOIN_TIP);
 		nameField.setToolTipText(v.inParty ? "Your party name. " + LEAVE_FIRST + " to pick another one."
@@ -176,9 +175,9 @@ class GoldenDpsPartyPanel extends JPanel
 		{
 			if (v.autoLabel != null)
 			{
-				memberList.add(small(v.autoLabel, GOLD));
+				memberList.add(small(v.autoLabel, PanelTheme.current().heading));
 			}
-			memberList.add(small(v.youLead ? "Members - you lead" : "Members", ColorScheme.LIGHT_GRAY_COLOR));
+			memberList.add(small(v.youLead ? "Members - you lead" : "Members", PanelTheme.current().label));
 			for (Member m : v.members)
 			{
 				memberList.add(memberRow(m, v.youLead));
@@ -191,7 +190,7 @@ class GoldenDpsPartyPanel extends JPanel
 	private JComponent memberRow(Member m, boolean youLead)
 	{
 		JPanel row = new JPanel(new BorderLayout(6, 0));
-		row.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		row.setBackground(PanelTheme.current().background);
 		row.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 4));
 		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
 		row.setAlignmentX(LEFT_ALIGNMENT);
@@ -202,12 +201,12 @@ class GoldenDpsPartyPanel extends JPanel
 		names.setOpaque(false);
 		JLabel name = new JLabel((m.leader ? "★ " : "") + m.name);
 		name.setFont(FontManager.getRunescapeSmallFont());
-		name.setForeground(m.leader ? GOLD : m.online ? Color.WHITE : OFFLINE);
+		name.setForeground(m.leader ? PanelTheme.current().heading : m.online ? PanelTheme.current().value : OFFLINE);
 		name.setToolTipText(m.leader ? "Party leader" : null);
 		names.add(name);
 		if (m.you)
 		{
-			names.add(small("(you)", ColorScheme.LIGHT_GRAY_COLOR));
+			names.add(small("(you)", PanelTheme.current().label));
 		}
 		else if (!m.hasPlugin)
 		{

@@ -16,7 +16,7 @@ public class SameAttackTest
 		assertTrue(attacks.belongsToLastAttack(10, "1:5", "Scythe of vitur"));
 		assertFalse("next swing", attacks.belongsToLastAttack(15, "1:5", "Scythe of vitur"));
 		assertFalse("other target", attacks.belongsToLastAttack(15, "1:6", "Scythe of vitur"));
-		assertFalse("cannon in the same tick", attacks.belongsToLastAttack(15, "1:6", CannonHits.CANNON));
+		assertFalse("cannon in the same tick", attacks.belongsToLastAttack(15, "1:6", AttackSource.CANNON));
 	}
 
 	@Test
@@ -55,5 +55,31 @@ public class SameAttackTest
 		TargetDamage ann = tracker.getCurrent().players.get("Ann").byTarget.get("1:5");
 		assertEquals(1, ann.hits + ann.misses);
 		assertEquals(70, ann.damage);
+	}
+
+	@Test
+	public void thrallDamageCountsButNotForYourAccuracy()
+	{
+		FightTracker tracker = new FightTracker();
+		tracker.playerHit(0, "Me", PlayerKind.LOCAL, "1:5", 1, "Vorkath", true, 30, false, "Scythe", false);
+		tracker.playerHit(0, "Me", PlayerKind.LOCAL, "1:5", 1, "Vorkath", true, 3, false, AttackSource.GHOSTLY_THRALL, false);
+		tracker.playerHit(0, "Me", PlayerKind.LOCAL, "1:5", 1, "Vorkath", true, 0, true, AttackSource.GHOSTLY_THRALL, false);
+		PlayerStats me = tracker.getCurrent().players.get("Me");
+		TargetDamage total = me.byTarget.get("1:5");
+		assertEquals(33, total.damage);
+		assertEquals("only the scythe", 1, total.hits + total.misses);
+		TargetDamage thrall = me.sources().get(AttackSource.GHOSTLY_THRALL).get("1:5");
+		assertEquals("the thrall's own accuracy in the breakdown", 1, thrall.hits);
+		assertEquals(1, thrall.misses);
+	}
+
+	@Test
+	public void eachKindOfThrallIsItsOwnSource()
+	{
+		assertEquals(AttackSource.GHOSTLY_THRALL, AttackSource.thrall("Resurrect Greater Ghost"));
+		assertEquals(AttackSource.SKELETAL_THRALL, AttackSource.thrall("Resurrect Lesser Skeleton"));
+		assertEquals(AttackSource.ZOMBIFIED_THRALL, AttackSource.thrall("Resurrect Superior Zombie"));
+		assertTrue(AttackSource.isThrall("Skeletal thrall"));
+		assertFalse(AttackSource.isThrall("Scythe of vitur"));
 	}
 }

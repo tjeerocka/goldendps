@@ -43,7 +43,16 @@ public class PlayerStats
 	/** @param sameAttack another hitsplat of the attack before, see {@link TargetDamage#add(int, boolean, boolean)} */
 	public void addHit(String targetKey, int amount, boolean miss, String source, boolean sameAttack)
 	{
-		byTarget.computeIfAbsent(targetKey, k -> new TargetDamage()).add(amount, miss, sameAttack);
+		TargetDamage total = byTarget.computeIfAbsent(targetKey, k -> new TargetDamage());
+		if (AttackSource.isThrall(source))
+		{
+			// thralls fight on their own: their damage counts, not their hits for your accuracy
+			total.addPassiveDamage(amount);
+		}
+		else
+		{
+			total.add(amount, miss, sameAttack);
+		}
 		if (source != null && !source.isEmpty())
 		{
 			sources().computeIfAbsent(source, k -> new LinkedHashMap<>())

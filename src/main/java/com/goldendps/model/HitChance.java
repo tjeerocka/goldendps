@@ -321,6 +321,10 @@ public final class HitChance
 		{
 			roll = roll * 133 / 100;
 		}
+		if (p.targetBelowQuarterHealth && npc.hasRule("toa") && weapon.startsWith("keris partisan of the sun"))
+		{
+			roll = roll * 5 / 4;
+		}
 		if (isVampyre(npc))
 		{
 			if (weapon.startsWith("blisterwood flail") || weapon.startsWith("blisterwood sickle"))

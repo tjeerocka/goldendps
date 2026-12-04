@@ -102,9 +102,4 @@ public class RaidScaling
 	{
 		return value + value * percent / 100;
 	}
-
-	public boolean inTombsOfAmascut()
-	{
-		return RaidZone.TOA.equals(raid);
-	}
 }

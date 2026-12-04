@@ -1,6 +1,7 @@
 package com.goldendps.model;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -23,33 +24,96 @@ public class DefenceDrains
 		public final String player;
 		public final String weapon;
 		public final int amount;
-		/** It lowered the Magic level (Seercull, Accursed sceptre), not the Defence. */
-		public final boolean magic;
+		public final Stat stat;
 
-		Drain(String player, String weapon, int amount, boolean magic)
+		Drain(String player, String weapon, int amount, Stat stat)
 		{
 			this.player = player;
 			this.weapon = weapon;
 			this.amount = amount;
-			this.magic = magic;
+			this.stat = stat;
 		}
 	}
 
-	/** The defence and magic level of one monster. */
+	/** What a special attack lowered. */
+	public enum Stat
+	{
+		DEFENCE(""),
+		/** Seercull, Accursed sceptre: the magic level blocks spells. */
+		MAGIC_LEVEL(" magic defence"),
+		/** Eye of ayak: the magic defence bonus. */
+		MAGIC_BONUS(" magic defence");
+
+		/** Behind the amount: "-30 magic defence". */
+		public final String suffix;
+
+		Stat(String suffix)
+		{
+			this.suffix = suffix;
+		}
+
+		public boolean isMagic()
+		{
+			return this != DEFENCE;
+		}
+	}
+
+	/** One level of a monster: specs lower it, and it comes back 1 level a minute from the first drain. */
+	static final class Level
+	{
+		final int base;
+		/** Some bosses cannot go lower than this. */
+		final int floor;
+		int current;
+		/** The tick the next level comes back is counted from; -1 while it is not lowered. */
+		int restoreTick = -1;
+
+		Level(int base, int floor)
+		{
+			this.base = base;
+			this.floor = floor;
+			current = base;
+		}
+
+		/** Lowers it by up to the amount, not below the floor; returns how much it went down. */
+		int lower(int tick, int amount)
+		{
+			int drop = Math.max(0, Math.min(amount, current - floor));
+			current -= drop;
+			if (drop > 0 && restoreTick < 0)
+			{
+				restoreTick = tick;
+			}
+			return drop;
+		}
+
+		void restore(int tick)
+		{
+			while (restoreTick >= 0 && tick - restoreTick >= RESTORE_TICKS)
+			{
+				current++;
+				restoreTick = current < base ? restoreTick + RESTORE_TICKS : -1;
+			}
+		}
+	}
+
+	/** The defence and magic of one monster, and the levels specs lower after the defence. */
 	public static final class Target
 	{
 		public final String name;
 		public final int base;
 		public final int magicBase;
+		public final int magicBonusBase;
 		private final boolean demon;
 		private final boolean tekton;
-		/** Some bosses cannot go lower than this. */
-		private final int floor;
-		private int current;
-		private int magicCurrent;
-		/** The tick the next level comes back is counted from; -1 while the stat is not lowered. */
-		private int restoreTick = -1;
-		private int magicRestoreTick = -1;
+		private final Level defence;
+		private final Level magic;
+		/** Not shown: only the Bandos godsword and Barrelchest anchor lower them, before the magic level. */
+		private final Level attack;
+		private final Level strength;
+		private final Level ranged;
+		/** Bonuses do not come back over time like levels do. */
+		private int magicBonusCurrent;
 		private final List<Drain> drains = new ArrayList<>();
 
 		Target(NpcStats.Npc npc)
@@ -59,20 +123,95 @@ public class DefenceDrains
 			magicBase = npc.magicLevel;
 			demon = npc.is("demon");
 			tekton = npc.hasRule("tekton");
-			floor = npc.defenceFloor();
-			current = npc.defence;
-			magicCurrent = npc.magicLevel;
+			defence = new Level(npc.defence, npc.defenceFloor());
+			magic = new Level(npc.magicLevel, 0);
+			attack = new Level(npc.attackLevel, 0);
+			strength = new Level(npc.strengthLevel, 0);
+			ranged = new Level(npc.rangedLevel, 0);
+			magicBonusBase = npc.magic;
+			magicBonusCurrent = npc.magic;
 		}
 
 		public int getCurrent()
 		{
-			return current;
+			return defence.current;
 		}
 
 		/** The magic level blocks spells, so a lower one helps your magic hit chance. */
 		public int getMagicCurrent()
 		{
-			return magicCurrent;
+			return magic.current;
+		}
+
+		public int getMagicBonusCurrent()
+		{
+			return magicBonusCurrent;
+		}
+
+		public boolean isMagicLowered()
+		{
+			return magic.current < magicBase || magicBonusCurrent < magicBonusBase;
+		}
+
+		private List<Level> levels()
+		{
+			return Arrays.asList(defence, magic, attack, strength, ranged);
+		}
+
+		/**
+		 * The Bandos godsword takes its damage off the defence; when a level reaches 0, the rest goes on to
+		 * strength, attack, magic and ranged (the OSRS Wiki DPS calculator's order). A floor stops it.
+		 * @return how much the defence went down
+		 */
+		private int bandosGodsword(int tick, int damage)
+		{
+			int left = damage;
+			int defenceDrop = 0;
+			for (Level level : Arrays.asList(defence, strength, attack, magic, ranged))
+			{
+				int start = level.current;
+				int drop = level.lower(tick, left);
+				defenceDrop = level == defence ? drop : defenceDrop;
+				left -= start;
+				if (level.current > 0 || left <= 0)
+				{
+					break;
+				}
+			}
+			return defenceDrop;
+		}
+
+		/**
+		 * The Barrelchest anchor lowers one level: the first of defence, attack, ranged and magic that is above 1
+		 * (Mod Ash on the OSRS Wiki).
+		 * @return how much the defence went down
+		 */
+		private int anchor(int tick, int amount)
+		{
+			for (Level level : Arrays.asList(defence, attack, ranged, magic))
+			{
+				if (level.current > 1)
+				{
+					int drop = level.lower(tick, amount);
+					return level == defence ? drop : 0;
+				}
+			}
+			return 0;
+		}
+
+		/**
+		 * The magic defence as a magic level, so it reads like the defence: the game blocks spells with
+		 * (magic level + 9) x (magic defence bonus + 64), so a lowered bonus (Eye of ayak) counts as the magic
+		 * level that blocks as well with the full bonus.
+		 */
+		public int magicDefenceLevel()
+		{
+			int fullBonus = magicBonusBase + 64;
+			if (fullBonus <= 0)
+			{
+				return magic.current;
+			}
+			return Math.max(0, (magic.current + 9) * (magicBonusCurrent + 64) / fullBonus - 9);
 		}
 
 		public List<Drain> getDrains()
@@ -80,37 +219,41 @@ public class DefenceDrains
 			return Collections.unmodifiableList(drains);
 		}
 
-		/** "DWH x2 -126, BGS -34, Seercull -30 magic": the drains per weapon, in the order they first hit. */
+		/** "DWH x2 -126, BGS -34, Seercull -30 magic defence": the drains per weapon and stat, in the order they first hit. */
 		public String summary()
 		{
 			Map<String, int[]> perWeapon = new LinkedHashMap<>();
 			for (Drain d : drains)
 			{
-				String weapon = shortName(d.weapon) + (d.magic ? MAGIC : "");
-				int[] countAndTotal = perWeapon.computeIfAbsent(weapon, k -> new int[2]);
+				int[] countAndTotal = perWeapon.computeIfAbsent(shortName(d.weapon) + "|" + d.stat.suffix,
+					k -> new int[2]);
 				countAndTotal[0]++;
 				countAndTotal[1] += d.amount;
 			}
 			StringJoiner out = new StringJoiner(", ");
-			perWeapon.forEach((weapon, countAndTotal) ->
+			perWeapon.forEach((weaponAndSuffix, countAndTotal) ->
 			{
-				boolean magic = weapon.endsWith(MAGIC);
-				String name = magic ? weapon.substring(0, weapon.length() - MAGIC.length()) : weapon;
-				out.add(name + (countAndTotal[0] > 1 ? " x" + countAndTotal[0] : "") + " -" + countAndTotal[1]
-					+ (magic ? " magic" : ""));
+				String[] parts = weaponAndSuffix.split("\\|", -1);
+				out.add(parts[0] + (countAndTotal[0] > 1 ? " x" + countAndTotal[0] : "") + " -" + countAndTotal[1]
+					+ parts[1]);
 			});
 			return out.toString();
 		}
 	}
 
 	private static final String SPEC = " (spec)";
-	private static final String MAGIC = "|magic";
 	/** One minute. */
 	static final int RESTORE_TICKS = 100;
 
 	private final NpcStats stats;
 	private final RaidScaling raid;
 	private final Map<String, Target> byKey = new HashMap<>();
+	/**
+	 * Target key to the tick it walked out of view. Kept only a minute: after that the same key may be another
+	 * NPC (a new instance, for example).
+	 */
+	private final Map<String, Integer> outOfView = new HashMap<>();
+	static final int KEEP_OUT_OF_VIEW_TICKS = 100;
 
 	public DefenceDrains(NpcStats stats, RaidScaling raid)
 	{
@@ -140,24 +283,49 @@ public class DefenceDrains
 			t = new Target(npc);
 		}
 		String weapon = source.substring(0, source.length() - SPEC.length());
-		int drain = Math.min(t.current - t.floor, drain(weapon, t, miss ? 0 : damage, miss));
-		int magicDrain = Math.min(t.magicCurrent, magicDrain(weapon, t, miss ? 0 : damage));
-		if (drain > 0)
+		String w = weapon.toLowerCase(Locale.ROOT);
+		int dealt = miss ? 0 : damage;
+		int magicBefore = t.magic.current;
+		int defenceDrain;
+		if (w.startsWith("bandos godsword"))
 		{
-			t.current -= drain;
-			t.restoreTick = t.restoreTick < 0 ? tick : t.restoreTick;
-			t.drains.add(new Drain(player, weapon, drain, false));
+			defenceDrain = t.bandosGodsword(tick, dealt);
+		}
+		else if (w.startsWith("barrelchest anchor"))
+		{
+			// 10% of the damage; the wiki does not say how it rounds
+			defenceDrain = t.anchor(tick, dealt / 10);
+		}
+		else
+		{
+			defenceDrain = t.defence.lower(tick, drain(weapon, t, dealt, miss));
+			t.magic.lower(tick, magicDrain(weapon, t, dealt));
+		}
+		int magicDrain = magicBefore - t.magic.current;
+		int magicBonusDrain = Math.min(t.magicBonusCurrent, magicBonusDrain(weapon, dealt));
+		if (defenceDrain > 0)
+		{
+			t.drains.add(new Drain(player, weapon, defenceDrain, Stat.DEFENCE));
 		}
 		if (magicDrain > 0)
 		{
-			t.magicCurrent -= magicDrain;
-			t.magicRestoreTick = t.magicRestoreTick < 0 ? tick : t.magicRestoreTick;
-			t.drains.add(new Drain(player, weapon, magicDrain, true));
+			t.drains.add(new Drain(player, weapon, magicDrain, Stat.MAGIC_LEVEL));
+		}
+		if (magicBonusDrain > 0)
+		{
+			t.magicBonusCurrent -= magicBonusDrain;
+			t.drains.add(new Drain(player, weapon, magicBonusDrain, Stat.MAGIC_BONUS));
 		}
 		if (!t.drains.isEmpty())
 		{
 			byKey.put(targetKey, t);
 		}
+	}
+
+	/** Eye of ayak lowers the magic defence bonus by the damage, not below 0 (OSRS Wiki, Special attacks). */
+	static int magicBonusDrain(String weapon, int damage)
+	{
+		return weapon.toLowerCase(Locale.ROOT).startsWith("eye of ayak") ? damage : 0;
 	}
 
 	/** How much Magic level this special attack takes away. */
@@ -167,12 +335,12 @@ public class DefenceDrains
 		if (w.startsWith("seercull"))
 		{
 			// only when the magic level is not lowered yet
-			return t.magicCurrent >= t.magicBase ? damage : 0;
+			return t.magic.current >= t.magicBase ? damage : 0;
 		}
 		if (w.startsWith("accursed sceptre") && damage > 0)
 		{
 			// does not stack: at most 15% below the base in total
-			return t.magicCurrent - (t.magicBase - t.magicBase * 15 / 100);
+			return t.magic.current - (t.magicBase - t.magicBase * 15 / 100);
 		}
 		return 0;
 	}
@@ -193,22 +361,23 @@ public class DefenceDrains
 	static int drain(String weapon, Target t, int damage, boolean miss)
 	{
 		String w = weapon.toLowerCase(Locale.ROOT);
-		if (w.startsWith("bandos godsword"))
-		{
-			return damage;
-		}
 		if (miss)
 		{
 			// a Dragon warhammer spec that misses Tekton still takes 5% (OSRS Wiki, Dragon warhammer)
-			return t.tekton && isWarhammer(weapon) ? t.current * 5 / 100 : 0;
+			return t.tekton && isWarhammer(weapon) ? t.defence.current * 5 / 100 : 0;
 		}
 		if (w.startsWith("dragon warhammer"))
 		{
-			return t.current * 30 / 100;
+			return t.defence.current * 30 / 100;
+		}
+		if (w.startsWith("statius's warhammer"))
+		{
+			// 75% of the current defence (OSRS Wiki, Statius's warhammer)
+			return t.defence.current * 75 / 100;
 		}
 		if (w.startsWith("elder maul"))
 		{
-			return t.current * 35 / 100;
+			return t.defence.current * 35 / 100;
 		}
 		if (w.startsWith("arclight"))
 		{
@@ -221,17 +390,17 @@ public class DefenceDrains
 		if (w.startsWith("accursed sceptre"))
 		{
 			// does not stack: at most 15% below the base in total
-			return t.current - (t.base - t.base * 15 / 100);
+			return t.defence.current - (t.base - t.base * 15 / 100);
 		}
 		if (w.startsWith("bone dagger") || w.startsWith("dorgeshuun crossbow"))
 		{
 			// only when the defence is not lowered yet
-			return t.current >= t.base ? damage : 0;
+			return t.defence.current >= t.base ? damage : 0;
 		}
-		if (w.startsWith("barrelchest anchor"))
+		if (w.startsWith("tonalztics of ralos"))
 		{
-			// 10% of the damage; the wiki does not say how it rounds
-			return damage / 10;
+			// each hit that deals damage takes 12.5% of the magic level (OSRS Wiki, Special attacks)
+			return damage > 0 ? t.magic.current / 8 : 0;
 		}
 		return 0;
 	}
@@ -263,35 +432,48 @@ public class DefenceDrains
 	 */
 	public void restore(int tick)
 	{
-		for (Iterator<Target> it = byKey.values().iterator(); it.hasNext(); )
+		for (Iterator<Map.Entry<String, Target>> it = byKey.entrySet().iterator(); it.hasNext(); )
 		{
-			Target t = it.next();
-			while (t.restoreTick >= 0 && tick - t.restoreTick >= RESTORE_TICKS)
-			{
-				t.current++;
-				t.restoreTick = t.current < t.base ? t.restoreTick + RESTORE_TICKS : -1;
-			}
-			while (t.magicRestoreTick >= 0 && tick - t.magicRestoreTick >= RESTORE_TICKS)
-			{
-				t.magicCurrent++;
-				t.magicRestoreTick = t.magicCurrent < t.magicBase ? t.magicRestoreTick + RESTORE_TICKS : -1;
-			}
-			if (t.current >= t.base && t.magicCurrent >= t.magicBase)
+			Map.Entry<String, Target> entry = it.next();
+			Target t = entry.getValue();
+			t.levels().forEach(level -> level.restore(tick));
+			boolean restored = t.levels().stream().allMatch(level -> level.current >= level.base)
+				&& t.magicBonusCurrent >= t.magicBonusBase;
+			Integer gone = outOfView.get(entry.getKey());
+			if (restored || gone != null && tick - gone > KEEP_OUT_OF_VIEW_TICKS)
 			{
 				it.remove();
+				outOfView.remove(entry.getKey());
 			}
 		}
+	}
+
+	/** The NPC walked out of view, alive: it keeps its drains for a while, as it may come back. */
+	public void outOfView(int tick, String targetKey)
+	{
+		if (byKey.containsKey(targetKey))
+		{
+			outOfView.put(targetKey, tick);
+		}
+	}
+
+	/** An NPC came into view with this key: if it is one that walked away, it is back. */
+	public void inView(String targetKey)
+	{
+		outOfView.remove(targetKey);
 	}
 
 	/** The NPC died or is gone. */
 	public void remove(String targetKey)
 	{
 		byKey.remove(targetKey);
+		outOfView.remove(targetKey);
 	}
 
 	public void clear()
 	{
 		byKey.clear();
+		outOfView.clear();
 	}
 
 	/** Every NPC with lowered defence, by target key. */

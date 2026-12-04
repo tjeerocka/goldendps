@@ -39,31 +39,42 @@ class MeterViews
 	}
 
 	/**
-	 * Target key to the lines above that NPC: "Def 120 / 246  Hit chance 78%" and "DWH x2 -126, BGS -34".
+	 * Target key to the text above that NPC: "Def 120/246  Magic defence 119/200  Hit chance 78%" and "DWH x2 -126, BGS -34".
 	 * @param showDefence false shows only the hit chance
 	 * @param hit your hit chance on the monster you attack, or null
 	 */
-	Map<String, String[]> defenceLabels(boolean showDefence, TargetHitChance.Result hit)
+	Map<String, DefenceLabel> defenceLabels(boolean showDefence, TargetHitChance.Result hit)
 	{
-		Map<String, String[]> labels = new HashMap<>();
+		Map<String, DefenceLabel> labels = new HashMap<>();
 		if (showDefence)
 		{
-			defence.all().forEach((key, t) -> labels.put(key, new String[]{levels(t), t.summary()}));
+			defence.all().forEach((key, t) -> labels.put(key, new DefenceLabel(levels(t), t.summary())));
 		}
 		if (hit != null)
 		{
-			String[] lines = labels.get(hit.targetKey);
-			String chance = (hit.spec ? "Spec hit chance " : "Hit chance ") + percent(hit.now);
-			labels.put(hit.targetKey, lines == null ? new String[]{chance} : new String[]{lines[0] + "  " + chance, lines[1]});
+			DefenceLabel lowered = labels.get(hit.targetKey);
+			List<DefenceLabel.Part> top = lowered == null ? new ArrayList<>() : new ArrayList<>(lowered.top);
+			top.add(new DefenceLabel.Part((hit.spec ? "Spec hit chance " : "Hit chance ") + percent(hit.now),
+				CombatColor.HIT_CHANCE));
+			labels.put(hit.targetKey, new DefenceLabel(top, lowered == null ? null : lowered.drains));
 		}
 		return labels;
 	}
 
-	/** "Def 120 / 246", plus "  Magic 120 / 150" when the magic level is lowered too. */
-	private static String levels(DefenceDrains.Target t)
+	/** "Def 120/246" in red and "Magic defence 119/200" in blue, each when it is lowered. */
+	private static List<DefenceLabel.Part> levels(DefenceDrains.Target t)
 	{
-		String magic = t.getMagicCurrent() < t.magicBase ? "  Magic " + t.getMagicCurrent() + " / " + t.magicBase : "";
-		return "Def " + t.getCurrent() + " / " + t.base + magic;
+		List<DefenceLabel.Part> parts = new ArrayList<>();
+		if (t.getCurrent() < t.base)
+		{
+			parts.add(new DefenceLabel.Part("Def " + t.getCurrent() + "/" + t.base, CombatColor.MELEE));
+		}
+		if (t.isMagicLowered())
+		{
+			parts.add(new DefenceLabel.Part("Magic defence " + t.magicDefenceLevel() + "/" + t.magicBase,
+				CombatColor.MAGIC));
+		}
+		return parts;
 	}
 
 	private static String percent(double chance)
@@ -72,24 +83,35 @@ class MeterViews
 	}
 
 	/** {label, value} lines for the panel: each monster with lowered defence, then each special attack. */
-	private List<String[]> defenceLines(String localName, TargetHitChance.Result hit)
+	private List<GoldenDpsPanel.DefenceLine> defenceLines(String localName, TargetHitChance.Result hit)
 	{
-		List<String[]> lines = new ArrayList<>();
+		List<GoldenDpsPanel.DefenceLine> lines = new ArrayList<>();
 		if (hit != null)
 		{
 			String now = percent(hit.now);
 			String before = percent(hit.before);
 			String value = now.equals(before) ? now : now + " (was " + before + ")";
-			lines.add(new String[]{(hit.spec ? "Spec hit chance: " : "Hit chance: ") + hit.name, value});
+			lines.add(new GoldenDpsPanel.DefenceLine((hit.spec ? "Spec hit chance: " : "Hit chance: ") + hit.name,
+				value, CombatColor.PLAIN));
 		}
 		for (DefenceDrains.Target t : defence.all().values())
 		{
-			lines.add(new String[]{t.name, levels(t)});
+			lines.add(new GoldenDpsPanel.DefenceLine(t.name, "", CombatColor.PLAIN));
+			if (t.getCurrent() < t.base)
+			{
+				lines.add(new GoldenDpsPanel.DefenceLine("Defence", t.getCurrent() + " / " + t.base,
+					CombatColor.MELEE));
+			}
+			if (t.isMagicLowered())
+			{
+				lines.add(new GoldenDpsPanel.DefenceLine("Magic defence", t.magicDefenceLevel() + " / " + t.magicBase,
+					CombatColor.MAGIC));
+			}
 			for (DefenceDrains.Drain d : t.getDrains())
 			{
 				String who = Objects.equals(d.player, localName) ? "you" : d.player;
-				lines.add(new String[]{"+ " + DefenceDrains.shortName(d.weapon) + " (" + who + ")",
-					"-" + d.amount + (d.magic ? " magic" : "")});
+				lines.add(new GoldenDpsPanel.DefenceLine("+ " + DefenceDrains.shortName(d.weapon) + " (" + who + ")",
+					"-" + d.amount + d.stat.suffix, CombatColor.of(d.stat)));
 			}
 		}
 		return lines;

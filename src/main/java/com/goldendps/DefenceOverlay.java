@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.util.Map;
+import java.util.StringJoiner;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
@@ -22,7 +23,7 @@ class DefenceOverlay extends Overlay
 	/** Above the health bar. */
 	private static final int ABOVE_HEAD = 60;
 	private static final int LINE_HEIGHT = 14;
-	private static final Color DEFENCE_COLOR = new Color(255, 255, 0);
+	private static final String GAP = "  ";
 
 	private final Client client;
 	private final GoldenDpsPlugin plugin;
@@ -39,7 +40,7 @@ class DefenceOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D g)
 	{
-		Map<String, String[]> labels = plugin.defenceLabels();
+		Map<String, DefenceLabel> labels = plugin.defenceLabels();
 		WorldView wv = client.getTopLevelWorldView();
 		if (labels.isEmpty() || wv == null)
 		{
@@ -48,31 +49,39 @@ class DefenceOverlay extends Overlay
 		g.setFont(FontManager.getRunescapeSmallFont());
 		for (NPC npc : wv.npcs())
 		{
-			String[] lines = npc == null ? null : labels.get(TargetMatcher.key(client.getWorld(), npc.getIndex()));
-			if (lines != null)
+			DefenceLabel label = npc == null ? null : labels.get(TargetMatcher.key(client.getWorld(), npc.getIndex()));
+			if (label != null)
 			{
-				draw(g, npc, lines);
+				draw(g, npc, label);
 			}
 		}
 		return null;
 	}
 
-	/** The first line in yellow, the others in white below it. */
-	private void draw(Graphics2D g, NPC npc, String[] lines)
+	/** The colored parts on the top line, the drains in white below them, both centered over the NPC. */
+	private void draw(Graphics2D g, NPC npc, DefenceLabel label)
 	{
 		int height = npc.getLogicalHeight() + ABOVE_HEAD;
-		Point top = npc.getCanvasTextLocation(g, lines[0], height);
+		StringJoiner topLine = new StringJoiner(GAP);
+		label.top.forEach(part -> topLine.add(part.text));
+		Point top = npc.getCanvasTextLocation(g, topLine.toString(), height);
 		if (top == null)
 		{
 			return;
 		}
-		for (int i = 0; i < lines.length; i++)
+		int x = top.getX();
+		for (DefenceLabel.Part part : label.top)
 		{
-			Point centered = npc.getCanvasTextLocation(g, lines[i], height);
+			OverlayUtil.renderTextLocation(g, new Point(x, top.getY()), part.text, part.color.color());
+			x += g.getFontMetrics().stringWidth(part.text + GAP);
+		}
+		if (label.drains != null)
+		{
+			Point centered = npc.getCanvasTextLocation(g, label.drains, height);
 			if (centered != null)
 			{
-				Point at = new Point(centered.getX(), top.getY() + i * LINE_HEIGHT);
-				OverlayUtil.renderTextLocation(g, at, lines[i], i == 0 ? DEFENCE_COLOR : Color.WHITE);
+				OverlayUtil.renderTextLocation(g, new Point(centered.getX(), top.getY() + LINE_HEIGHT), label.drains,
+					Color.WHITE);
 			}
 		}
 	}
