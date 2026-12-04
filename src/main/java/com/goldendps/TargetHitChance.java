@@ -4,6 +4,7 @@ import com.goldendps.model.DefenceDrains;
 import com.goldendps.model.HitChance;
 import com.goldendps.model.NpcStats;
 import com.goldendps.model.PlayerState;
+import com.goldendps.model.PuzzleNpcs;
 import com.goldendps.model.RaidScaling;
 import com.goldendps.model.RecentTarget;
 import com.goldendps.model.TargetMatcher;
@@ -134,9 +135,13 @@ class TargetHitChance
 		return recentTarget.get(client.getTickCount(), now, boss, kept != null && !kept.isDead() && isNearby(kept));
 	}
 
-	/** Talking to an NPC also makes it the one you interact with, so only NPCs you can attack count. */
+	/** Talking to an NPC also makes it the one you interact with, so only NPCs you can fight count. */
 	private static boolean canAttack(NPC npc)
 	{
+		if (PuzzleNpcs.is(npc.getName()))
+		{
+			return false;
+		}
 		NPCComposition composition = npc.getTransformedComposition();
 		return composition != null && Arrays.asList(composition.getActions()).contains("Attack");
 	}

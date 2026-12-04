@@ -6,6 +6,7 @@ import com.goldendps.model.Fight;
 import com.goldendps.model.FightTracker;
 import com.goldendps.model.HitAttributor;
 import com.goldendps.model.PlayerKind;
+import com.goldendps.model.PuzzleNpcs;
 import com.goldendps.model.SameAttack;
 import com.goldendps.model.SoulreaperStacks;
 import com.goldendps.model.TargetMatcher;
@@ -90,6 +91,10 @@ class CombatEvents
 		int amount = hitsplat.getAmount();
 		String key = TargetMatcher.key(client.getWorld(), npc.getIndex());
 		String name = Names.clean(npc.getName());
+		if (PuzzleNpcs.is(name))
+		{
+			return;
+		}
 		boolean boss = bosses.isBoss(npc.getId(), name);
 		WorldPoint pos = npc.getWorldLocation();
 		if (pos != null)
