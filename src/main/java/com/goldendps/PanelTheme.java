@@ -29,6 +29,8 @@ public enum PanelTheme
 	final Color background;
 	/** Behind the cards. */
 	final Color card;
+	/** Behind buttons, fields and bars, and the lines that divide a card. */
+	final Color control;
 	/** Headings, your own name and new personal bests. */
 	final Color heading;
 	final Color label;
@@ -43,6 +45,7 @@ public enum PanelTheme
 		this.name = name;
 		this.background = background;
 		this.card = card;
+		this.control = background.brighter();
 		this.heading = heading;
 		this.label = label;
 		this.value = value;

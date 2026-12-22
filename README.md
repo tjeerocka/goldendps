@@ -12,8 +12,9 @@ A DPS, damage and healing meter for groups and individuals.
 - **Meter overlay**: damage, DPS, healing or damage taken per player. Right-click it to switch mode, show only
   bosses, switch between fight and session, or report.
 - **Boss meter**: DPS over the boss time only, with your PB pace while the boss lives.
-- **Side panel**: kills per hour and every fight, with accuracy, biggest hit, healing, damage taken and a
-  breakdown per weapon, spec and spell. Accuracy counts the splashes of your spells as misses.
+- **Side panel** with three tabs. **Fight**: any fight with its DPS and players; click a player for the breakdown per
+  weapon, spec and spell, healing and damage taken. **Stats**: kills per hour, and your stats per monster with a
+  search box. **Party**: join, leave and see who is in it. Accuracy counts the splashes of your spells as misses.
 - **Personal bests and monster stats** per boss, raid and Barrows run, solo and party kept apart.
 - **Raids and Barrows**: the whole raid or run is one fight, and every boss or brother also gets its own.
 - **Defence**: after a spec that lowers defence (DWH, Elder maul, BGS, Arclight and more), the monster shows

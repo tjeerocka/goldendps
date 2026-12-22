@@ -718,7 +718,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		clientThread.invoke(() ->
 		{
 			long now = System.currentTimeMillis();
-			boolean session = GoldenDpsPanel.SESSION_CHOICE.equals(selected);
+			boolean session = FightChooser.SESSION.equals(selected);
 			reports.sendByHand(views.panelFight(selected, now), kind, session, now);
 		});
 	}

@@ -1,17 +1,19 @@
 package com.goldendps;
 
-import static com.goldendps.PanelWidgets.actionRow;
 import static com.goldendps.PanelWidgets.bold;
+import static com.goldendps.PanelWidgets.column;
 import static com.goldendps.PanelWidgets.line;
+import static com.goldendps.PanelWidgets.row;
 import static com.goldendps.PanelWidgets.section;
+import static com.goldendps.PanelWidgets.separator;
 import static com.goldendps.PanelWidgets.small;
+import static com.goldendps.SourceLines.amountAndPercent;
 import com.goldendps.model.AttackSource;
-import com.goldendps.model.BossRecords;
 import com.goldendps.model.FightReport;
 import com.goldendps.model.Format;
-import com.goldendps.model.MonsterStats;
 import com.goldendps.model.PlayerKind;
 import com.goldendps.model.TargetDamage;
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -21,21 +23,34 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import net.runelite.client.ui.FontManager;
 
-/** The cards of the panel's fight details: the summary, one per player and one per target. Swing thread only. */
+/** The cards of the Fight tab: the summary, one per player and one per target. Swing thread only. */
 final class FightCards
 {
 	private static final DateTimeFormatter STARTED = DateTimeFormatter.ofPattern("dd MMM HH:mm");
+	/** Twice the size the game font is drawn for, so its pixels stay sharp. */
+	private static final float BIG_FONT_SIZE = 32;
 
 	private FightCards()
 	{
 	}
 
+	/** The time of the running Barrows run. */
+	static JPanel barrowsRun(GoldenDpsPanel.Data d)
+	{
+		JPanel card = section(1);
+		card.add(line("Barrows run", (d.barrowsRunPaused ? "paused " : "") + d.barrowsRunTime,
+			d.barrowsRunPaused ? Color.YELLOW : PanelTheme.current().heading));
+		return card;
+	}
+
 	/** A raid's bosses with their times and how each compares with its PB. */
 	static JPanel bossTimes(List<String[]> bossTimes)
 	{
-		JPanel card = section();
+		JPanel card = section(1);
 		for (String[] boss : bossTimes)
 		{
 			String tag = boss[2];
@@ -45,39 +60,78 @@ final class FightCards
 		return card;
 	}
 
-	/** A card with {label, value} lines. */
-	static JPanel defenceLines(List<GoldenDpsPanel.DefenceLine> lines)
+	/** The main numbers of the fight. "More" opens the ones you need less often. */
+	static JPanel summary(GoldenDpsPanel.Data d, boolean moreOpen, Runnable toggleMore)
 	{
-		JPanel card = section();
-		for (GoldenDpsPanel.DefenceLine l : lines)
+		FightReport r = d.report;
+		JPanel card = section(1);
+		card.add(row(bold(r.getTitle(), PanelTheme.current().heading), small(state(d), PanelTheme.current().label)));
+		card.add(mainNumbers(r));
+		card.add(separator());
+		FightReport.PlayerRow topHit = r.topHit();
+		if (topHit != null)
+		{
+			card.add(line("Max hit", topHit.biggestHit + (r.isSolo() ? "" : " (" + topHit.name + ")")));
+		}
+		for (GoldenDpsPanel.DefenceLine l : d.defence)
 		{
 			card.add(line(l.label, l.value, l.color.color()));
+		}
+		for (String[] killLine : d.killLines)
+		{
+			String value = killLine[1];
+			card.add(line(killLine[0], value, value.contains("NEW") ? PanelTheme.current().heading : null));
+		}
+		card.add(PanelWidgets.toggleRow(small("More", PanelTheme.current().label), moreOpen, toggleMore));
+		if (moreOpen)
+		{
+			addMore(card, d);
 		}
 		return card;
 	}
 
-	static JPanel summary(GoldenDpsPanel.Data d)
+	private static String state(GoldenDpsPanel.Data d)
 	{
-		FightReport r = d.report;
-		JPanel card = section();
-		card.add(bold(r.getTitle(), PanelTheme.current().heading));
-		String state = d.paused ? " (paused)" : d.running ? " (live)" : "";
-		card.add(line("Time", Format.preciseDuration(r.getDurationMs()) + state));
 		if (d.fights > 0)
 		{
-			card.add(line("Fights", String.valueOf(d.fights)));
+			return d.fights + (d.fights == 1 ? " fight" : " fights");
 		}
-		else
+		return d.paused ? "paused" : d.running ? "live" : "ended";
+	}
+
+	/** DPS in big, with the damage and the time next to it. */
+	private static JComponent mainNumbers(FightReport r)
+	{
+		PanelTheme theme = PanelTheme.current();
+		JLabel dps = bold(Format.dps(r.getGroupDps()), theme.value);
+		dps.setFont(dps.getFont().deriveFont(BIG_FONT_SIZE));
+		JPanel left = column(0);
+		left.add(dps);
+		left.add(small(r.isSolo() ? "DPS" : "Group DPS", theme.label));
+		JPanel right = column(2);
+		right.add(row(small("Damage", theme.label), mainNumber(Format.amount(r.getTotalDamage()))));
+		right.add(row(small("Time", theme.label), mainNumber(Format.preciseDuration(r.getDurationMs()))));
+		JPanel numbers = new JPanel(new BorderLayout(16, 0));
+		numbers.setOpaque(false);
+		numbers.add(left, BorderLayout.WEST);
+		numbers.add(right, BorderLayout.CENTER);
+		return numbers;
+	}
+
+	/** Not in bold: that font leaves a gap in times ("1:47.4 0"). */
+	private static JLabel mainNumber(String text)
+	{
+		JLabel l = small(text, PanelTheme.current().value);
+		l.setFont(FontManager.getRunescapeFont());
+		return l;
+	}
+
+	private static void addMore(JPanel card, GoldenDpsPanel.Data d)
+	{
+		card.add(line("Started", STARTED.format(Instant.ofEpochMilli(d.startMs).atZone(ZoneId.systemDefault()))));
+		if (d.endReason != null && d.fights == 0)
 		{
-			card.add(line("Started", STARTED.format(Instant.ofEpochMilli(d.startMs).atZone(ZoneId.systemDefault()))));
-		}
-		boolean solo = r.isSolo();
-		card.add(line(solo ? "Damage" : "Group damage", Format.amount(r.getTotalDamage())));
-		card.add(line(solo ? "DPS" : "Group DPS", Format.dps(r.getGroupDps())));
-		FightReport.PlayerRow topHit = r.topHit();
-		if (topHit != null)
-		{
-			card.add(line("Max hit", topHit.biggestHit + (solo ? "" : " (" + topHit.name + ")")));
+			card.add(line("Ended", d.endReason));
 		}
 		if (bossDiffers(d))
 		{
@@ -85,17 +139,6 @@ final class FightCards
 			card.add(line("Boss damage", Format.amount(d.bossReport.getTotalDamage())));
 			card.add(line("Boss DPS", Format.dps(d.bossReport.getGroupDps())));
 		}
-		for (String[] killLine : d.killLines)
-		{
-			String label = killLine[0];
-			String value = killLine[1];
-			card.add(line(label, value, value.contains("NEW") ? PanelTheme.current().heading : null));
-		}
-		if (d.endReason != null && d.fights == 0)
-		{
-			card.add(line("Ended", d.endReason));
-		}
-		return card;
 	}
 
 	/** Boss lines only when they say something else than the fight lines (other targets were hit too). */
@@ -106,138 +149,71 @@ final class FightCards
 	}
 
 	/**
-	 * In a solo fight the summary already has the damage and DPS.
-	 * @param openSources weapons that show their accuracy, as {@link #sourceKey}
-	 * @param toggleSource a click on a weapon opens or closes it
+	 * One player: damage, DPS, accuracy and max hit. A click opens the weapons, healing and damage taken.
+	 * @param bossRow the player's damage on bosses, or null
 	 */
-	static JPanel player(FightReport.PlayerRow row, FightReport.PlayerRow bossRow, boolean solo,
+	static JPanel player(FightReport.PlayerRow row, FightReport.PlayerRow bossRow, boolean open, Runnable toggle,
 		Set<String> openSources, Consumer<String> toggleSource)
 	{
-		JPanel card = section();
-		Color nameColor = row.kind == PlayerKind.LOCAL ? PanelTheme.current().heading
-			: row.kind == PlayerKind.PARTY ? PanelTheme.current().value : PanelTheme.current().label;
-		String name = (row.isEstimate() ? "~" : "") + row.name
-			+ (row.kind == PlayerKind.LOCAL ? " (you)" : row.isEstimate() ? " (guess)" : "");
-		card.add(bold(name, nameColor));
-		if (!solo)
-		{
-			card.add(line("Damage", amountAndPercent(row.damage, row.percent)));
-			card.add(line("DPS", Format.dps(row.dps)));
-		}
-		if (!solo && bossRow != null && bossRow.damage > 0 && bossRow.damage != row.damage)
-		{
-			card.add(line("Boss damage", amountAndPercent(bossRow.damage, bossRow.percent)));
-			card.add(line("Boss DPS", Format.dps(bossRow.dps)));
-		}
+		PanelTheme theme = PanelTheme.current();
+		boolean you = row.kind == PlayerKind.LOCAL;
+		JLabel name = small((row.isEstimate() ? "~" : "") + row.name + (you ? " (you)" : row.isEstimate() ? " (guess)"
+			: ""), you ? theme.heading : row.kind == PlayerKind.PARTY ? theme.value : theme.label);
+		JLabel damage = small(amountAndPercent(row.damage, row.percent), theme.value);
+		JPanel card = section(3);
+		card.add(row.isPlayer() ? PanelWidgets.toggleLine(name, damage, open, toggle) : row(name, damage));
+		card.add(new DamageBar(row.percent, you));
 		if (!row.isPlayer())
 		{
-			card.add(line("", row.kind == PlayerKind.UNKNOWN ? "Hits nobody could be matched to" : "Owner not known"));
+			card.add(small(row.kind == PlayerKind.UNKNOWN ? "Hits nobody could be matched to" : "Owner not known",
+				theme.label));
 			return card;
 		}
-		card.add(line("Biggest hit", String.valueOf(row.biggestHit)));
-		card.add(line("Accuracy", Format.accuracy(row.hits, row.misses)));
-		if (row.sources.stream().anyMatch(source -> AttackSource.isThrall(source.name)))
+		JPanel numbers = new JPanel(new BorderLayout());
+		numbers.setOpaque(false);
+		numbers.add(small(Format.dps(row.dps) + " DPS", theme.value), BorderLayout.WEST);
+		JLabel accuracy = small(accuracy(row) + " hit", theme.value);
+		accuracy.setHorizontalAlignment(JLabel.CENTER);
+		numbers.add(accuracy, BorderLayout.CENTER);
+		numbers.add(small("max " + row.biggestHit, theme.value), BorderLayout.EAST);
+		PanelWidgets.clickable(numbers, toggle);
+		card.add(numbers);
+		if (open)
 		{
-			card.add(line("  without thrall hits", ""));
+			card.add(separator());
+			card.add(playerDetails(row, bossRow, openSources, toggleSource));
 		}
-		addSources(card, row.name, row.sources, "  ", openSources, toggleSource);
-		if (row.isEstimate())
-		{
-			card.add(line("", "No GoldenDPS: damage is a guess"));
-			card.add(line("Damage taken", Format.amount(row.damageTaken)));
-			return card;
-		}
-		addHealing(card, row);
-		card.add(line("Damage taken", Format.amount(row.damageTaken)));
 		return card;
 	}
 
-	/**
-	 * Damage per weapon, special attack or spell; a click shows its accuracy and biggest hit under it.
-	 * @param owner the player or monster, so the same weapon opens on its own in every card
-	 * @param indent spaces before the weapon names
-	 */
-	private static void addSources(JPanel card, String owner, List<FightReport.SourceRow> sources, String indent,
+	private static String accuracy(FightReport.PlayerRow row)
+	{
+		int attacks = row.hits + row.misses;
+		return attacks == 0 ? "-" : Format.percent(100.0 * row.hits / attacks);
+	}
+
+	private static JPanel playerDetails(FightReport.PlayerRow row, FightReport.PlayerRow bossRow,
 		Set<String> openSources, Consumer<String> toggleSource)
 	{
-		if (sources.isEmpty())
+		JPanel details = column(1);
+		if (row.isEstimate())
 		{
-			return;
+			details.add(small("No GoldenDPS: damage is a guess", PanelTheme.current().label));
 		}
-		card.add(line(indent.substring(2) + "Breakdown", ""));
-		for (FightReport.SourceRow source : sources)
+		if (bossRow != null && bossRow.damage > 0 && bossRow.damage != row.damage)
 		{
-			String key = sourceKey(owner, source.name);
-			boolean open = openSources.contains(key);
-			Color color = CombatColor.ofSource(source.name).color();
-			JComponent l = line(indent + (open ? "- " : "+ ") + source.name,
-				amountAndPercent(source.damage, source.percent), color);
-			l.setToolTipText(String.format("%s: %d hits, %d misses, biggest %d, average %.1f per attack."
-				+ " Click for accuracy.", source.name, source.hits, source.misses, source.biggestHit,
-				source.average()));
-			PanelWidgets.clickable(l, () -> toggleSource.accept(key));
-			card.add(l);
-			if (open)
-			{
-				card.add(line(indent + "    Accuracy", Format.accuracy(source.hits, source.misses), color));
-				card.add(line(indent + "    Biggest hit", String.valueOf(source.biggestHit), color));
-			}
+			details.add(line("Boss damage", amountAndPercent(bossRow.damage, bossRow.percent)));
+			details.add(line("Boss DPS", Format.dps(bossRow.dps)));
 		}
-	}
-
-	/** One weapon in one card, so the same weapon of two players opens on its own. */
-	static String sourceKey(String owner, String source)
-	{
-		return owner + "|" + source;
-	}
-
-	/** The list line of a monster: "143 kills  90%". */
-	static String monsterSummary(MonsterStats.Entry e)
-	{
-		MonsterStats.Monster m = e.stats;
-		String accuracy = m == null || m.attacks.hits + m.attacks.misses == 0 ? ""
-			: "  " + Format.percent(100.0 * m.attacks.hits / (m.attacks.hits + m.attacks.misses));
-		return e.kills() + (e.kills() == 1 ? " kill" : " kills") + accuracy;
-	}
-
-	/** The open card of a monster, raid or Barrows run: personal bests, then your stats over all kills. */
-	static void addMonster(JPanel card, MonsterStats.Entry e, Set<String> openSources, Consumer<String> toggleSource,
-		Runnable reset)
-	{
-		MonsterStats.Monster m = e.stats;
-		card.add(actionRow(small("  Personal bests and stats", PanelTheme.current().label), "reset",
-			"Delete the personal bests and stats of " + e.name, reset));
-		addBest(card, "Solo", e.solo);
-		addBest(card, "Party", e.party);
-		if (m == null)
+		SourceLines.add(details, row.name, row.sources, openSources, toggleSource);
+		boolean thralls = row.sources.stream().anyMatch(source -> AttackSource.isThrall(source.name));
+		details.add(line(thralls ? "Hits (without thralls)" : "Hits", row.hits + " of " + (row.hits + row.misses)));
+		if (!row.isEstimate())
 		{
-			return;
+			addHealing(details, row);
 		}
-		if (e.solo == null && e.party == null && m.fastestMs > 0)
-		{
-			card.add(line("  Best time", Format.preciseDuration(m.fastestMs)));
-		}
-		if (m.averageMs() > 0)
-		{
-			card.add(line("  Average time", Format.preciseDuration(m.averageMs())));
-		}
-		card.add(line("  Biggest hit", String.valueOf(m.attacks.biggestHit)));
-		card.add(line("  Damage per kill", Format.amount(m.attacks.damage / m.kills)));
-		card.add(line("  Accuracy", Format.accuracy(m.attacks.hits, m.attacks.misses)));
-		addSources(card, e.name, FightReport.sourceRows(m.weapons, m.attacks.damage), "    ", openSources,
-			toggleSource);
-	}
-
-	/** "Solo PB  1:21 (5.2 DPS)"; a boss on a fixed timer has most damage instead of a time. */
-	private static void addBest(JPanel card, String label, BossRecords.Record rec)
-	{
-		if (rec == null)
-		{
-			return;
-		}
-		String best = BossRecords.isTimed(rec.boss) ? Format.amount(rec.mostDamage) + " damage"
-			: Format.preciseDuration(rec.fastestMs);
-		card.add(line("  " + label + " PB", best + (rec.bestDps > 0 ? "  (" + Format.dps(rec.bestDps) + " DPS)" : "")));
+		details.add(line("Damage taken", Format.amount(row.damageTaken)));
+		return details;
 	}
 
 	private static void addHealing(JPanel card, FightReport.PlayerRow row)
@@ -253,11 +229,6 @@ final class FightCards
 		}
 	}
 
-	private static String amountAndPercent(long amount, double percent)
-	{
-		return Format.amount(amount) + "  (" + Format.percent(percent) + ")";
-	}
-
 	private static void addIfAny(JPanel card, String label, long amount)
 	{
 		if (amount > 0)
@@ -268,15 +239,14 @@ final class FightCards
 
 	static JPanel target(FightReport.TargetRow target)
 	{
-		JPanel card = section();
+		JPanel card = section(1);
 		String tags = (target.boss ? " [boss]" : "") + (target.died ? " [dead]" : "");
 		card.add(bold(target.name + tags, PanelTheme.current().value));
 		card.add(line("Total", Format.amount(target.total)));
 		for (Map.Entry<String, Long> byPlayer : target.byPlayer.entrySet())
 		{
 			double percent = target.total == 0 ? 0 : 100.0 * byPlayer.getValue() / target.total;
-			String damage = Format.amount(byPlayer.getValue()) + " (" + Format.percent(percent) + ")";
-			card.add(line("  " + byPlayer.getKey(), damage));
+			card.add(line("  " + byPlayer.getKey(), amountAndPercent(byPlayer.getValue(), percent)));
 			TargetDamage attacks = target.attacksByPlayer.get(byPlayer.getKey());
 			if (attacks != null)
 			{

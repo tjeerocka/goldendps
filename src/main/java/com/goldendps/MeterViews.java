@@ -93,8 +93,8 @@ class MeterViews
 			String now = percent(hit.now);
 			String before = percent(hit.before);
 			String value = now.equals(before) ? now : now + " (was " + before + ")";
-			lines.add(new GoldenDpsPanel.DefenceLine((hit.spec ? "Spec hit chance: " : "Hit chance: ") + hit.name,
-				value, CombatColor.PLAIN));
+			lines.add(new GoldenDpsPanel.DefenceLine(hit.spec ? "Your spec hit chance" : "Your hit chance", value,
+				CombatColor.HIT_CHANCE));
 		}
 		for (DrainedNpc t : defence.all().values())
 		{
@@ -174,11 +174,11 @@ class MeterViews
 	/** The fight for a choice of the panel's fight list, or null. */
 	Fight panelFight(String choiceId, long now)
 	{
-		if (GoldenDpsPanel.SESSION_CHOICE.equals(choiceId))
+		if (FightChooser.SESSION.equals(choiceId))
 		{
 			return tracker.getSessionTotal(now);
 		}
-		if (choiceId == null || GoldenDpsPanel.LIVE_CHOICE.equals(choiceId))
+		if (choiceId == null || FightChooser.LIVE.equals(choiceId))
 		{
 			return tracker.getDisplayFight();
 		}
@@ -189,12 +189,12 @@ class MeterViews
 	GoldenDpsPanel.Data panelData(String selectedId, String localName, long now, TargetHitChance.Result hit)
 	{
 		GoldenDpsPanel.Data data = new GoldenDpsPanel.Data();
-		data.choices.add(new GoldenDpsPanel.Choice(GoldenDpsPanel.LIVE_CHOICE,
+		data.choices.add(new FightChooser.Choice(FightChooser.LIVE,
 			tracker.getCurrent() != null ? "Current fight (live)" : "Current / last fight"));
-		data.choices.add(new GoldenDpsPanel.Choice(GoldenDpsPanel.SESSION_CHOICE, "Session total"));
+		data.choices.add(new FightChooser.Choice(FightChooser.SESSION, "Session total"));
 		for (Fight f : tracker.getHistory())
 		{
-			data.choices.add(new GoldenDpsPanel.Choice(f.id, GoldenDpsPanel.label(f, now)));
+			data.choices.add(new FightChooser.Choice(f.id, FightChooser.label(f, now)));
 		}
 		data.bossOnly = config.bossOnly();
 
@@ -219,7 +219,11 @@ class MeterViews
 		data.barrowsRunTime = barrows.liveTime();
 		data.barrowsRunPaused = barrows.isPaused();
 		data.party = party.view(localName);
-		data.defence = defenceLines(localName, hit);
+		if (FightChooser.LIVE.equals(selectedId) || FightChooser.SESSION.equals(selectedId))
+		{
+			// about the monsters in front of you now, so not shown with an older fight
+			data.defence = defenceLines(localName, hit);
+		}
 		return data;
 	}
 

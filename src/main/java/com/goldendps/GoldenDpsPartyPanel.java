@@ -1,6 +1,12 @@
 package com.goldendps;
 
 import static com.goldendps.PanelWidgets.bold;
+import static com.goldendps.PanelWidgets.button;
+import static com.goldendps.PanelWidgets.column;
+import static com.goldendps.PanelWidgets.heading;
+import static com.goldendps.PanelWidgets.row;
+import static com.goldendps.PanelWidgets.section;
+import static com.goldendps.PanelWidgets.separator;
 import static com.goldendps.PanelWidgets.small;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -14,7 +20,6 @@ import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.util.ArrayList;
 import java.util.List;
-import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -23,7 +28,6 @@ import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.Timer;
 import net.runelite.client.ui.ColorScheme;
-import net.runelite.client.ui.FontManager;
 
 /** The party tab of the side panel. Swing thread only. */
 class GoldenDpsPartyPanel extends JPanel
@@ -53,77 +57,65 @@ class GoldenDpsPartyPanel extends JPanel
 
 	private static final Color ONLINE = new Color(90, 200, 90);
 	private static final Color OFFLINE = new Color(110, 110, 110);
-	private static final Color KICK = new Color(170, 50, 50);
+	private static final Color KICK = new Color(255, 92, 92);
 	/** Kick needs a second click within this time. */
 	private static final int KICK_CONFIRM_MS = 4000;
-	private static final String JOIN_TIP = "Join (or start) the party with this name";
-	private static final String RANDOM_TIP = "Fill in a random party name";
-	private static final String LEAVE_FIRST = "Leave this party first";
 
 	private final GoldenDpsPlugin plugin;
-	private final JLabel status = new JLabel();
 	private final JTextField nameField = new JTextField();
-	private final JPanel memberList = new JPanel();
-	private final JButton joinButton;
-	private final JButton randomButton;
-	private final JButton copyButton;
-	private final JButton leaveButton;
 	private final JButton rejoinButton;
+	/** Not in a party. It is not built again, so you can keep typing while the panel refreshes. */
+	private final JPanel joinCard = section(4);
+	private final JPanel rejoinPart = column(4);
+	/** In a party: its name, Copy, Leave and the members. */
+	private final JPanel joined = column(4);
 	private View lastView = new View();
-	private String shownCode;
 	private long confirmKickId = -1;
 	private long confirmUntil;
 
 	GoldenDpsPartyPanel(GoldenDpsPlugin plugin)
 	{
 		this.plugin = plugin;
-		setLayout(new BorderLayout(0, 6));
-		setBackground(PanelTheme.current().card);
-		setBorder(BorderFactory.createCompoundBorder(
-			BorderFactory.createMatteBorder(0, 3, 0, 0, PanelTheme.current().heading),
-			BorderFactory.createEmptyBorder(6, 8, 8, 8)));
-
-		JPanel header = new JPanel(new BorderLayout());
-		header.setOpaque(false);
-		JLabel title = bold("Party", PanelTheme.current().heading);
-		status.setFont(FontManager.getRunescapeSmallFont());
-		header.add(title, BorderLayout.WEST);
-		header.add(status, BorderLayout.EAST);
-
-		JLabel nameLabel = small("Party name", PanelTheme.current().label);
-		nameLabel.setToolTipText("Everyone who joins with the same name is in the same party");
-		nameField.setToolTipText("Type a party name (spaces are fine), or press Random");
-		nameField.addActionListener(e -> join());
-		joinButton = button("Join", JOIN_TIP, ColorScheme.BRAND_ORANGE, this::join);
-		JPanel nameRow = new JPanel(new BorderLayout(4, 0));
-		nameRow.setOpaque(false);
-		nameRow.add(nameField, BorderLayout.CENTER);
-		nameRow.add(joinButton, BorderLayout.EAST);
-
-		JPanel actions = new JPanel(new GridLayout(1, 3, 4, 0));
-		actions.setOpaque(false);
-		randomButton = button("Random", RANDOM_TIP, null, plugin::randomPartyName);
-		actions.add(randomButton);
-		copyButton = button("Copy", "Copy the party name to send to your friends", null, this::copy);
-		actions.add(copyButton);
-		leaveButton = button("Leave", "Leave the party", null, plugin::leaveParty);
-		actions.add(leaveButton);
-		rejoinButton = button("Rejoin", null, null, plugin::rejoinParty);
-
-		JPanel top = new JPanel(new GridLayout(0, 1, 0, 4));
-		top.setOpaque(false);
-		top.add(header);
-		top.add(nameLabel);
-		top.add(nameRow);
-		top.add(actions);
-		top.add(rejoinButton);
-
-		memberList.setLayout(new BoxLayout(memberList, BoxLayout.Y_AXIS));
-		memberList.setOpaque(false);
-
-		add(top, BorderLayout.NORTH);
-		add(memberList, BorderLayout.CENTER);
+		rejoinButton = button("Rejoin", null, plugin::rejoinParty);
+		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+		setOpaque(false);
+		buildJoinCard();
+		add(joinCard);
+		add(joined);
 		update(new View());
+	}
+
+	private void buildJoinCard()
+	{
+		PanelTheme theme = PanelTheme.current();
+		nameField.setBackground(theme.control);
+		nameField.setToolTipText("Type a party name (spaces are fine), or press Random name");
+		nameField.putClientProperty("JTextField.placeholderText", "Party name...");
+		nameField.addActionListener(e -> join());
+		JButton join = button("Join", "Join (or start) the party with this name", this::join);
+		join.setBackground(ColorScheme.BRAND_ORANGE);
+		join.setForeground(Color.WHITE);
+		rejoinPart.add(separator());
+		rejoinPart.add(rejoinButton);
+
+		JPanel fields = column(4);
+		fields.add(row(bold("Join a party", theme.heading), small("not in a party", theme.label)));
+		fields.add(nameField);
+		fields.add(buttonRow(join, button("Random name", "Fill in a random party name", plugin::randomPartyName)));
+		fields.add(small("Everyone who joins with the same name", theme.label));
+		fields.add(small("is in the same party.", theme.label));
+		joinCard.setLayout(new BorderLayout());
+		joinCard.add(fields, BorderLayout.CENTER);
+		joinCard.add(rejoinPart, BorderLayout.SOUTH);
+	}
+
+	private static JPanel buttonRow(JButton left, JButton right)
+	{
+		JPanel buttons = new JPanel(new GridLayout(1, 2, 4, 0));
+		buttons.setOpaque(false);
+		buttons.add(left);
+		buttons.add(right);
+		return buttons;
 	}
 
 	void setPartyName(String name)
@@ -135,78 +127,55 @@ class GoldenDpsPartyPanel extends JPanel
 	void update(View v)
 	{
 		lastView = v;
+		joinCard.setVisible(!v.inParty);
+		joined.setVisible(v.inParty);
+		rejoinPart.setVisible(v.lastParty != null);
+		rejoinButton.setText("Rejoin \"" + v.lastParty + "\"");
+		rejoinButton.setToolTipText("Join your last party \"" + v.lastParty + "\" again");
+		joined.removeAll();
 		if (v.inParty)
 		{
-			int online = 0;
-			for (Member m : v.members)
-			{
-				online += m.online ? 1 : 0;
-			}
-			status.setText(online + " online");
-			status.setForeground(ONLINE);
-			if (v.code != null && !v.code.equals(nameField.getText()))
-			{
-				nameField.setText(v.code);
-			}
+			joined.add(partyCard(v));
+			joined.add(heading(v.youLead ? "Members - you lead" : "Members"));
+			JPanel members = section(2);
+			v.members.forEach(m -> members.add(memberRow(m, v.youLead)));
+			joined.add(members);
 		}
-		else
-		{
-			status.setText("not in a party");
-			status.setForeground(OFFLINE);
-		}
-		shownCode = v.inParty ? v.code : null;
-		leaveButton.setEnabled(v.inParty);
-		copyButton.setEnabled(v.inParty);
-		rejoinButton.setEnabled(!v.inParty && v.lastParty != null);
-		rejoinButton.setToolTipText(v.inParty ? LEAVE_FIRST : v.lastParty != null
-			? "Join your last party \"" + v.lastParty + "\" again" : "No last party yet");
-		// switching party needs an explicit Leave first
-		nameField.setEditable(!v.inParty);
-		randomButton.setEnabled(!v.inParty);
-		joinButton.setEnabled(!v.inParty);
-		joinButton.setBackground(v.inParty ? PanelTheme.current().card : ColorScheme.BRAND_ORANGE);
-		randomButton.setToolTipText(v.inParty ? LEAVE_FIRST : RANDOM_TIP);
-		joinButton.setToolTipText(v.inParty ? LEAVE_FIRST : JOIN_TIP);
-		nameField.setToolTipText(v.inParty ? "Your party name. " + LEAVE_FIRST + " to pick another one."
-			: "Type a party name (spaces are fine), or press Random");
+		revalidate();
+		repaint();
+	}
 
-		memberList.removeAll();
-		if (v.inParty)
+	private JPanel partyCard(View v)
+	{
+		PanelTheme theme = PanelTheme.current();
+		long online = v.members.stream().filter(m -> m.online).count();
+		JPanel card = section(4);
+		card.add(row(bold(v.code == null ? "Party" : v.code, theme.heading), small(online + " online", ONLINE)));
+		if (v.autoLabel != null)
 		{
-			if (v.autoLabel != null)
-			{
-				memberList.add(small(v.autoLabel, PanelTheme.current().heading));
-			}
-			memberList.add(small(v.youLead ? "Members - you lead" : "Members", PanelTheme.current().label));
-			for (Member m : v.members)
-			{
-				memberList.add(memberRow(m, v.youLead));
-			}
+			card.add(small(v.autoLabel, theme.label));
 		}
-		memberList.revalidate();
-		memberList.repaint();
+		card.add(buttonRow(button("Copy name", "Copy the party name to send to your friends", () -> copy(v.code)),
+			button("Leave", "Leave the party", plugin::leaveParty)));
+		return card;
 	}
 
 	private JComponent memberRow(Member m, boolean youLead)
 	{
+		PanelTheme theme = PanelTheme.current();
 		JPanel row = new JPanel(new BorderLayout(6, 0));
-		row.setBackground(PanelTheme.current().background);
-		row.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 4));
-		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
-		row.setAlignmentX(LEFT_ALIGNMENT);
-
+		row.setOpaque(false);
 		row.add(new Dot(m.online ? ONLINE : OFFLINE), BorderLayout.WEST);
 
-		JPanel names = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+		JPanel names = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 3));
 		names.setOpaque(false);
-		JLabel name = new JLabel((m.leader ? "★ " : "") + m.name);
-		name.setFont(FontManager.getRunescapeSmallFont());
-		name.setForeground(m.leader ? PanelTheme.current().heading : m.online ? PanelTheme.current().value : OFFLINE);
+		JLabel name = small((m.leader ? "★ " : "") + m.name,
+			m.leader ? theme.heading : m.online ? theme.value : OFFLINE);
 		name.setToolTipText(m.leader ? "Party leader" : null);
 		names.add(name);
 		if (m.you)
 		{
-			names.add(small("(you)", PanelTheme.current().label));
+			names.add(small("(you)", theme.label));
 		}
 		else if (!m.hasPlugin)
 		{
@@ -216,24 +185,15 @@ class GoldenDpsPartyPanel extends JPanel
 		}
 		row.add(names, BorderLayout.CENTER);
 
-		if (youLead && !m.you)
+		if (youLead && !m.you && m.hasPlugin)
 		{
 			boolean sure = confirmKickId == m.id && System.currentTimeMillis() < confirmUntil;
-			String tooltip = !m.hasPlugin ? "Can't kick: " + m.name + " does not run GoldenDPS"
-				: sure ? "Click again to remove " + m.name
-				: "Remove " + m.name + " from the party (click twice)";
-			JButton kick = button(sure ? "Sure?" : "Kick", tooltip, KICK, () -> kickClicked(m));
-			kick.setEnabled(m.hasPlugin);
+			JButton kick = button(sure ? "Sure?" : "Kick", sure ? "Click again to remove " + m.name
+				: "Remove " + m.name + " from the party (click twice)", () -> kickClicked(m));
+			kick.setForeground(KICK);
 			row.add(kick, BorderLayout.EAST);
 		}
-
-		JPanel wrap = new JPanel(new BorderLayout());
-		wrap.setOpaque(false);
-		wrap.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0));
-		wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 27));
-		wrap.setAlignmentX(LEFT_ALIGNMENT);
-		wrap.add(row);
-		return wrap;
+		return row;
 	}
 
 	private void kickClicked(Member m)
@@ -255,35 +215,19 @@ class GoldenDpsPartyPanel extends JPanel
 
 	private void join()
 	{
-		if (!joinButton.isEnabled())
-		{
-			return;
-		}
-		String name = nameField.getText() == null ? "" : nameField.getText().trim().replaceAll("\\s+", " ");
+		String name = nameField.getText().trim().replaceAll("\\s+", " ");
 		if (!name.isEmpty())
 		{
 			plugin.joinParty(name);
 		}
 	}
 
-	private void copy()
+	private static void copy(String name)
 	{
-		if (shownCode != null)
+		if (name != null)
 		{
-			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(shownCode), null);
+			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(name), null);
 		}
-	}
-
-	/** @param background null for the default look */
-	private static JButton button(String text, String tip, Color background, Runnable action)
-	{
-		JButton b = PanelWidgets.button(text, tip, action);
-		if (background != null)
-		{
-			b.setBackground(background);
-			b.setForeground(Color.WHITE);
-		}
-		return b;
 	}
 
 	/** Online / offline dot. */
