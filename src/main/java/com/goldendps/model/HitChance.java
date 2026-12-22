@@ -24,18 +24,40 @@ public final class HitChance
 		int magicLevel)
 	{
 		WeaponStyles.Style style = p.clickedSpell != null ? WeaponStyles.CLICKED_SPELL : weaponStyle;
-		if (alwaysHit(npc, style.type, p.clickedSpell != null))
+		if (alwaysHit(npc, style.type, p.clickedSpell != null)
+			|| (("Acidic Araxyte".equals(npc.name) || "Mirrorback Araxyte".equals(npc.name))
+				&& araxyteHit(p, style.type)))
 		{
 			return 1;
 		}
+		if (npc.hasRule("verzik-p1") && p.clickedSpell == null && "Dawnbringer".equalsIgnoreCase(p.weaponName))
+		{
+			return 1;
+		}
+		if (npc.hasRule("titan-elemental") && style.type == WeaponStyles.Type.MAGIC)
+		{
+			// Wiki calculator PlayerVsNPCCalc: equipment bonus replaces the normal roll.
+			double accuracy = 0.30 + Math.max(0, p.magicBonus) / 100.0;
+			return Math.min(1, hasVoid(p, "void mage helm") ? accuracy * 1.45 : accuracy);
+		}
 		Spec spec = p.specialAttack && p.clickedSpell == null ? Spec.of(p.weaponName) : null;
+		String weapon = p.weaponName == null ? "" : p.weaponName.toLowerCase(Locale.ROOT);
+		if (spec != null && (weapon.equals("seercull") || weapon.equals("magic longbow")
+			|| weapon.equals("magic comp bow")))
+		{
+			return Ammo.fires(p.weaponId, p.ammoId) || Ammo.fires(p.weaponId, p.quiverAmmoId) ? 1 : 0;
+		}
+		if (spec != null && (weapon.startsWith("voidwaker") || weapon.startsWith("dawnbringer")))
+		{
+			return 1;
+		}
 		WeaponStyles.Type defendedWith = spec != null && spec.defendedWith != null ? spec.defendedWith : style.type;
 		long roll = attackRoll(p, style, npc);
 		if (spec != null)
 		{
 			roll = roll * spec.accuracyTimes / spec.accuracyPer;
 		}
-		if (spec != null && p.weaponName.toLowerCase(Locale.ROOT).startsWith("soulreaper axe"))
+		if (spec != null && weapon.startsWith("soulreaper axe"))
 		{
 			roll = roll * (100 + 12 * p.soulreaperStacks) / 100;
 		}
@@ -45,18 +67,24 @@ public final class HitChance
 			// a spec that rolls again after a miss hits when any roll hits
 			return 1 - Math.pow(1 - chance(roll, defence), spec.rolls);
 		}
-		String weapon = p.weaponName == null ? "" : p.weaponName.toLowerCase(Locale.ROOT);
 		if (defendedWith == WeaponStyles.Type.STAB && weapon.startsWith("osmumten's fang"))
 		{
 			// in the Tombs of Amascut the fang rolls twice in full
 			return npc.hasRule("toa") ? 1 - Math.pow(1 - chance(roll, defence), 2) : fangChance(roll, defence);
 		}
-		if (defendedWith == WeaponStyles.Type.MAGIC && wears(p, "brimstone ring"))
+		double accuracy = chance(roll, defence);
+		if (style.type == WeaponStyles.Type.MAGIC && !p.twoHanded && wears(p, "confliction gauntlets"))
+		{
+			// Wiki calculator BaseCalc.getConflictionGauntletsAccuracyRoll, averaged over repeated attacks.
+			double doubleRoll = fangChance(roll, defence);
+			accuracy = doubleRoll / (1 + doubleRoll - accuracy);
+		}
+		if (style.type == WeaponStyles.Type.MAGIC && wears(p, "brimstone ring"))
 		{
 			// a quarter of the time it ignores 10% of the monster's magic defence
-			return 0.75 * chance(roll, defence) + 0.25 * chance(roll, defence * 9 / 10);
+			return 0.75 * accuracy + 0.25 * chance(roll, defence * 9 / 10);
 		}
-		return chance(roll, defence);
+		return accuracy;
 	}
 
 	/**
@@ -113,7 +141,6 @@ public final class HitChance
 			add("saradomin sword", 1, 1, WeaponStyles.Type.SLASH);
 			add("arclight", 1, 1, WeaponStyles.Type.STAB);
 			add("emberlight", 1, 1, WeaponStyles.Type.STAB);
-			add("voidwaker", 1, 1, WeaponStyles.Type.MAGIC);
 			add("saradomin's blessed sword", 1, 1, WeaponStyles.Type.MAGIC);
 			add("crimson kisten", 1, 1, WeaponStyles.Type.CRUSH);
 			add("zaryte crossbow", 2, 1, null);
@@ -164,6 +191,45 @@ public final class HitChance
 			}
 			return new Spec(1, 1, null);
 		}
+	}
+
+	/** Wiki calculator BaseCalc.isUsingDemonbane. Only these attacks can damage Doom's shield. */
+	public static boolean demonbane(PlayerState p, WeaponStyles.Type type)
+	{
+		if (p.clickedSpell != null)
+		{
+			return p.clickedSpell.contains("Demonbane");
+		}
+		if (type == WeaponStyles.Type.MAGIC)
+		{
+			return p.autocastDemonbane;
+		}
+		String weapon = p.weaponName == null ? "" : p.weaponName.toLowerCase(Locale.ROOT);
+		if (type.isRanged())
+		{
+			return weapon.startsWith("scorching bow");
+		}
+		return weapon.startsWith("silverlight") || weapon.startsWith("darklight") || weapon.startsWith("arclight")
+			|| weapon.startsWith("emberlight") || weapon.startsWith("bone claws") || weapon.startsWith("burning claws");
+	}
+
+	// Wiki calculator Equipment.ts breaks ties in slash, stab, crush, ranged, magic order.
+	private static boolean araxyteHit(PlayerState p, WeaponStyles.Type type)
+	{
+		if (p.clickedSpell == null && "Noxious halberd".equalsIgnoreCase(p.weaponName))
+		{
+			return true;
+		}
+		int other = Math.max(p.slashBonus, p.stabBonus);
+		if (type == WeaponStyles.Type.CRUSH)
+		{
+			return p.crushBonus > other && p.crushBonus >= Math.max(p.rangedBonus, p.magicBonus);
+		}
+		String weapon = p.weaponName == null ? "" : p.weaponName.toLowerCase(Locale.ROOT);
+		// Wiki calculator: only ballistas and crossbows
+		boolean crossbow = weapon.contains("crossbow") || weapon.contains("ballista");
+		return type.isRanged() && p.rangedBonus > Math.max(other, p.crushBonus) && p.rangedBonus >= p.magicBonus
+			&& crossbow && (Ammo.fires(p.weaponId, p.ammoId) || Ammo.fires(p.weaponId, p.quiverAmmoId));
 	}
 
 	/** Some monsters are always hit: by every style, by one, or by anything but a spell you click. */
@@ -231,13 +297,21 @@ public final class HitChance
 		}
 	}
 
+	/** The monster's demonbane vulnerability is applied before rounding the roll bonus, like the wiki calculator. */
+	private static long demonbaneBonus(long roll, NpcStats.Npc npc, int percent)
+	{
+		int vulnerability = npc.demonbaneVulnerability();
+		return roll * (percent * vulnerability / 100) / 100;
+	}
+
 	static long attackRoll(PlayerState p, WeaponStyles.Style style, NpcStats.Npc npc)
 	{
 		WeaponStyles.Type type = style.type;
 		String weapon = p.weaponName == null ? "" : p.weaponName.toLowerCase(Locale.ROOT);
 		if (type == WeaponStyles.Type.MAGIC)
 		{
-			long level = p.magic * (100L + prayerPercent(p, MAGIC_PRAYERS, MAGIC_PERCENT)) / 100 + style.stanceBonus + 9;
+			int prayer = prayerPercent(p, MAGIC_PRAYERS, MAGIC_PERCENT);
+			long level = p.magic * (100L + prayer) / 100 + style.stanceBonus + 9;
 			if (hasVoid(p, "void mage helm"))
 			{
 				level = level * 29 / 20;
@@ -302,15 +376,15 @@ public final class HitChance
 		{
 			if (weapon.startsWith("arclight") || weapon.startsWith("emberlight"))
 			{
-				roll += roll * 70 / 100;
+				roll += demonbaneBonus(roll, npc, 70);
 			}
 			else if (weapon.startsWith("silverlight") || weapon.startsWith("darklight"))
 			{
-				roll += roll * 60 / 100;
+				roll += demonbaneBonus(roll, npc, 60);
 			}
 			else if (weapon.startsWith("bone claws") || weapon.startsWith("burning claws"))
 			{
-				roll += roll * 5 / 100;
+				roll += demonbaneBonus(roll, npc, 5);
 			}
 		}
 		if (npc.is("dragon") && weapon.startsWith("dragon hunter lance"))
@@ -390,7 +464,7 @@ public final class HitChance
 		}
 		if (npc.is("demon") && weapon.startsWith("scorching bow"))
 		{
-			roll += roll * 30 / 100;
+			roll += demonbaneBonus(roll, npc, 30);
 		}
 		return roll;
 	}
@@ -449,7 +523,7 @@ public final class HitChance
 			{
 				demonbane *= 2;
 			}
-			roll += roll * demonbane / 100;
+			roll += demonbaneBonus(roll, npc, demonbane);
 		}
 		if (p.inWilderness && isChargedRevenantWeapon(weapon, WeaponStyles.Type.MAGIC))
 		{
@@ -469,7 +543,8 @@ public final class HitChance
 		for (String item : p.worn)
 		{
 			String name = item == null ? "" : item.toLowerCase(Locale.ROOT);
-			if ((name.startsWith("black mask") || name.contains("slayer helmet")) && (!imbuedOnly || name.contains("(i)")))
+			if ((name.startsWith("black mask") || name.contains("slayer helmet"))
+				&& (!imbuedOnly || name.contains("(i)")))
 			{
 				return true;
 			}
@@ -484,8 +559,8 @@ public final class HitChance
 
 	private static boolean isSilverWeapon(String weapon)
 	{
-		for (String silver : new String[]{"silverlight", "darklight", "silver sickle", "rod of ivandis", "ivandis flail",
-			"blisterwood", "hallowed", "sunspear"})
+		for (String silver : new String[]{"silverlight", "darklight", "silver sickle", "rod of ivandis",
+			"ivandis flail", "blisterwood", "hallowed", "sunspear"})
 		{
 			if (weapon.startsWith(silver))
 			{
@@ -598,7 +673,8 @@ public final class HitChance
 	/** Helm 1, legs 2, body 3 points; with a crystal bow each point adds 5%. */
 	private static int crystalArmourPieces(PlayerState p)
 	{
-		return (wears(p, "crystal helm") ? 1 : 0) + (wears(p, "crystal legs") ? 2 : 0) + (wears(p, "crystal body") ? 3 : 0);
+		return (wears(p, "crystal helm") ? 1 : 0) + (wears(p, "crystal legs") ? 2 : 0)
+			+ (wears(p, "crystal body") ? 3 : 0);
 	}
 
 	/** Revenant weapons with charges ("(u)" is uncharged) of your attack type. */

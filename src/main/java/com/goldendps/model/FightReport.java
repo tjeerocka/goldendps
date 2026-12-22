@@ -443,7 +443,8 @@ public class FightReport
 		PlayerRow best = null;
 		for (PlayerRow r : rows)
 		{
-			if (r.isPlayer() && value.applyAsLong(r) > 0 && (best == null || value.applyAsLong(r) > value.applyAsLong(best)))
+			if (r.isPlayer() && value.applyAsLong(r) > 0
+				&& (best == null || value.applyAsLong(r) > value.applyAsLong(best)))
 			{
 				best = r;
 			}

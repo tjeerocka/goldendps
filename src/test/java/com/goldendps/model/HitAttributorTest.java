@@ -83,4 +83,14 @@ public class HitAttributorTest
 		assertEquals("Bob", a.assign(102, BOSS));
 		assertNull(a.assign(103, BOSS));
 	}
+
+	@Test
+	public void reusedNpcIndexDoesNotInheritAnAttack()
+	{
+		a.attack(100, "Bob", BOSS);
+		a.attack(100, "Ann", RAT);
+		a.forget(BOSS);
+		assertNull(a.assign(101, BOSS));
+		assertEquals("Ann", a.assign(101, RAT));
+	}
 }

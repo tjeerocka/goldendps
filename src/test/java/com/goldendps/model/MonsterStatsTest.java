@@ -17,11 +17,11 @@ public class MonsterStatsTest
 		long now = start;
 		for (int i = 0; i < 3; i++, now += 2400)
 		{
-			tracker.playerHit(now, "Me", PlayerKind.LOCAL, key, 1, name, false, hit, false, "Bow");
+			tracker.playerHit(now, "Me", PlayerKind.LOCAL, key, 1, name, false, hit, false, "Bow", false);
 		}
-		tracker.playerHit(now, "Me", PlayerKind.LOCAL, key, 1, name, false, 0, true, "Bow");
-		tracker.playerHit(now += 2400, "Me", PlayerKind.LOCAL, key, 1, name, false, 40, false, "Claws (spec)");
-		tracker.playerHit(now, "Friend", PlayerKind.PARTY, key, 1, name, false, 99, false, "Sword");
+		tracker.playerHit(now, "Me", PlayerKind.LOCAL, key, 1, name, false, 0, true, "Bow", false);
+		tracker.playerHit(now += 2400, "Me", PlayerKind.LOCAL, key, 1, name, false, 40, false, "Claws (spec)", false);
+		tracker.playerHit(now, "Friend", PlayerKind.PARTY, key, 1, name, false, 99, false, "Sword", false);
 		Fight fight = tracker.getCurrent();
 		tracker.npcDied(now, key, false);
 		stats.addKill(fight, key);
@@ -70,7 +70,7 @@ public class MonsterStatsTest
 	@Test
 	public void aMonsterYouDidNotHitIsNoKill()
 	{
-		tracker.playerHit(1000, "Friend", PlayerKind.PARTY, "1:1", 1, "Gargoyle", false, 50, false, "Sword");
+		tracker.playerHit(1000, "Friend", PlayerKind.PARTY, "1:1", 1, "Gargoyle", false, 50, false, "Sword", false);
 		Fight fight = tracker.getCurrent();
 		tracker.npcDied(2000, "1:1", false);
 		stats.addKill(fight, "1:1");

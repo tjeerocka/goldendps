@@ -21,6 +21,10 @@ public class FightTracker
 	public interface Listener
 	{
 		void fightEnded(Fight fight);
+
+		default void lateHit(Fight fight)
+		{
+		}
 	}
 
 	private long idleTimeoutMs = 300_000;
@@ -74,21 +78,11 @@ public class FightTracker
 
 	// ---- damage ----
 
-	/** A hit by you or a party member. Starts a fight if none is running. */
-	public void playerHit(long now, String player, PlayerKind kind, String targetKey, int npcId,
-		String npcName, boolean boss, int amount, boolean miss)
-	{
-		playerHit(now, player, kind, targetKey, npcId, npcName, boss, amount, miss, null);
-	}
-
-	/** @param source weapon or spell name, or null */
-	public void playerHit(long now, String player, PlayerKind kind, String targetKey, int npcId,
-		String npcName, boolean boss, int amount, boolean miss, String source)
-	{
-		playerHit(now, player, kind, targetKey, npcId, npcName, boss, amount, miss, source, false);
-	}
-
-	/** @param sameAttack another hitsplat of the attack before (a scythe swing), see {@link SameAttack} */
+	/**
+	 * A hit by you or a party member. Starts a fight if none is running.
+	 * @param source weapon or spell name, or null
+	 * @param sameAttack another hitsplat of the attack before (a scythe swing), see {@link SameAttack}
+	 */
 	public void playerHit(long now, String player, PlayerKind kind, String targetKey, int npcId,
 		String npcName, boolean boss, int amount, boolean miss, String source, boolean sameAttack)
 	{
@@ -98,6 +92,10 @@ public class FightTracker
 			if (late != null)
 			{
 				late.player(player, kind).addHit(targetKey, amount, miss, source, sameAttack);
+				if (listener != null)
+				{
+					listener.lateHit(late);
+				}
 				return;
 			}
 		}
@@ -336,6 +334,15 @@ public class FightTracker
 
 	/** A game time can come a little after the boss died and its fight ended. */
 	static final long GAME_TIME_NEAR_MS = 10_000;
+
+	/**
+	 * An ended fight changes no more once late party reports ({@link #LATE_REPORT_MS}) and the game's time
+	 * ({@link #GAME_TIME_NEAR_MS}) can no longer come in.
+	 */
+	public static boolean isSettled(Fight f, long now)
+	{
+		return f.endMs > 0 && now - f.endMs > Math.max(LATE_REPORT_MS, GAME_TIME_NEAR_MS);
+	}
 
 	/**
 	 * The game printed the time of a boss or a raid: it becomes the time of that fight.

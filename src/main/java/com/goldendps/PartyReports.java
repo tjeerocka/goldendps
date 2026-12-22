@@ -26,20 +26,18 @@ class PartyReports
 	private final PartyService partyService;
 	private final PartyManager party;
 	private final ChatNotifier chat;
-	private final FightStorage storage;
 	private final KillCounts killCounts;
 	private final RaidPoints raidPoints;
 	private final AutoReports autoReports = new AutoReports();
 	private long lastHandReportMs;
 
 	PartyReports(GoldenDpsConfig config, PartyService partyService, PartyManager party, ChatNotifier chat,
-		FightStorage storage, KillCounts killCounts, RaidPoints raidPoints)
+		KillCounts killCounts, RaidPoints raidPoints)
 	{
 		this.config = config;
 		this.partyService = partyService;
 		this.party = party;
 		this.chat = chat;
-		this.storage = storage;
 		this.killCounts = killCounts;
 		this.raidPoints = raidPoints;
 	}
@@ -129,7 +127,7 @@ class PartyReports
 			long endMs = fight.endMs > 0 ? fight.endMs : now;
 			int kc = killCounts.near(completed ? fight.raid : report.getTitle(), endMs);
 			String points = completed && !fight.run ? raidPoints.near(endMs) : null;
-			String pb = BossRecords.meterTag(null, storage.compare(fight.id));
+			String pb = BossRecords.meterTag(null, fight.comparison);
 			lines.set(0, lines.get(0) + (kc > 0 ? " - KC " + kc : "") + (points != null ? " - " + points : "")
 				+ (pb != null ? " - " + pb : ""));
 		}

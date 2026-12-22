@@ -4,7 +4,10 @@ import com.goldendps.model.Fight;
 import com.goldendps.model.TargetStats;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
+import net.runelite.api.NPCComposition;
 import net.runelite.api.WorldView;
+import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.api.gameval.VarbitID;
 
 /** How far a boss is from dead, from its health bar. Client thread only. */
 class BossHealth
@@ -40,6 +43,28 @@ class BossHealth
 			return -1;
 		}
 		return 1 - (double) npc.getHealthRatio() / npc.getHealthScale();
+	}
+
+	/**
+	 * The full HP on the boss health bar at the top of the screen, when the bar shows this NPC; else 0. The bar
+	 * tells an Awakened boss from the normal one, which share an NPC id.
+	 */
+	static int barBaseHp(Client client, NPC npc)
+	{
+		return isOnBar(client, npc) ? client.getVarbitValue(VarbitID.HPBAR_HUD_BASEHP) : 0;
+	}
+
+	/** The HP on the boss health bar when it shows this NPC; else -1. */
+	static int barHp(Client client, NPC npc)
+	{
+		return isOnBar(client, npc) ? client.getVarbitValue(VarbitID.HPBAR_HUD_HP) : -1;
+	}
+
+	/** The same check as RuneLite's Opponent Information plugin. */
+	private static boolean isOnBar(Client client, NPC npc)
+	{
+		NPCComposition composition = npc.getComposition();
+		return composition != null && client.getVarpValue(VarPlayerID.HPBAR_HUD_NPC) == composition.getId();
 	}
 
 	/** The NPC behind a target key ("world:index") in your scene, or null. */

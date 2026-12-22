@@ -15,9 +15,22 @@ public class KillRatesTest
 	{
 		for (long ms = start; ms < start + 60_000; ms += 5000)
 		{
-			t.playerHit(ms, "Me", PlayerKind.LOCAL, key, 1, "Vorkath", true, 50, false);
+			t.playerHit(ms, "Me", PlayerKind.LOCAL, key, 1, "Vorkath", true, 50, false, null, false);
 		}
 		t.npcDied(start + 60_000, key, true);
+	}
+
+	@Test
+	public void leavingAfterTheFirstRoomDoesNotGiveARaidPb()
+	{
+		FightTracker t = new FightTracker();
+		t.startRaid(0, RaidZone.COX);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 1, "Tekton", true, 50, false, null, false);
+		t.npcDied(5000, "1:1", true);
+		t.endRaid(9000, "Left the raid");
+		Fight raid = t.getHistory().get(0);
+		assertTrue(BossRecords.record(raid) == null);
+		assertTrue(KillRates.of(t.getSessionFights(), 9000).stream().noneMatch(r -> r.kind == KillRates.Kind.RAID));
 	}
 
 	@Test
@@ -55,7 +68,9 @@ public class KillRatesTest
 		{
 			long start = run * 1_800_000L;
 			t.startRaid(start, "Theatre of Blood");
-			vorkath(t, start + 1000, "1:" + run);
+			t.playerHit(start + 1000, "Me", PlayerKind.LOCAL, "1:" + run, 1, "Verzik Vitur", true,
+				50, false, null, false);
+			t.npcDied(start + 61_000, "1:" + run, true);
 			t.endRaid(start + 900_000, "Left the raid");
 		}
 		Fight last = t.getHistory().get(0);
@@ -82,11 +97,11 @@ public class KillRatesTest
 	public void monstersCountPerName()
 	{
 		FightTracker t = new FightTracker();
-		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 2, "Cow", false, 8, false);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 2, "Cow", false, 8, false, null, false);
 		t.npcDied(4000, "1:1", false);
-		t.playerHit(5000, "Me", PlayerKind.LOCAL, "1:2", 2, "Cow", false, 8, false);
+		t.playerHit(5000, "Me", PlayerKind.LOCAL, "1:2", 2, "Cow", false, 8, false, null, false);
 		t.npcDied(9000, "1:2", false);
-		t.playerHit(9000, "Me", PlayerKind.LOCAL, "1:3", 3, "Goblin", false, 5, false);
+		t.playerHit(9000, "Me", PlayerKind.LOCAL, "1:3", 3, "Goblin", false, 5, false, null, false);
 		t.endNow(12_000, "test");
 		List<KillRates.Rate> rates = KillRates.of(t.getSessionFights(), 9000);
 		KillRates.Rate cow = rates.get(0);
@@ -105,8 +120,8 @@ public class KillRatesTest
 		for (int kill = 0; kill < 13; kill++)
 		{
 			long start = 1000 + kill * 30_000L;
-			t.playerHit(start, "Me", PlayerKind.LOCAL, "1:7", 2, "Frost dragon", false, 50, false);
-			t.playerHit(start + 12_000, "Me", PlayerKind.LOCAL, "1:7", 2, "Frost dragon", false, 50, false);
+			t.playerHit(start, "Me", PlayerKind.LOCAL, "1:7", 2, "Frost dragon", false, 50, false, null, false);
+			t.playerHit(start + 12_000, "Me", PlayerKind.LOCAL, "1:7", 2, "Frost dragon", false, 50, false, null, false);
 			t.npcDied(start + 12_000, "1:7", false);
 		}
 		// the fight is still running, like in the panel
@@ -122,9 +137,9 @@ public class KillRatesTest
 	public void aLatePartyHitDoesNotStartANewMonster()
 	{
 		FightTracker t = new FightTracker();
-		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:7", 2, "Frost dragon", false, 50, false);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:7", 2, "Frost dragon", false, 50, false, null, false);
 		t.npcDied(5000, "1:7", false);
-		t.playerHit(6000, "Friend", PlayerKind.PARTY, "1:7", 2, "Frost dragon", false, 50, false);
+		t.playerHit(6000, "Friend", PlayerKind.PARTY, "1:7", 2, "Frost dragon", false, 50, false, null, false);
 		TargetStats dragon = t.getCurrent().targets.get("1:7");
 		assertTrue(dragon.died);
 		assertEquals(1, dragon.killCount());

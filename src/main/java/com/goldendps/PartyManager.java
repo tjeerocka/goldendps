@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -17,7 +16,6 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.WorldView;
-import net.runelite.client.config.ConfigManager;
 import net.runelite.client.party.PartyMember;
 import net.runelite.client.party.PartyService;
 
@@ -39,17 +37,13 @@ class PartyManager
 	private static final long KICK_HIDE_MS = 120_000;
 	/** After a logout you stay in the party this long, to pick another world on the login screen. */
 	static final long LEAVE_AFTER_LOGOUT_MS = 10_000;
-	/** A remembered raid party is kept over a client restart for this long (a long CoX raid). */
-	private static final long REMEMBER_MS = 2 * 60 * 60_000;
-	private static final String RAID_PARTY_KEY = "raidParty";
-	private static final String LAST_PARTY_KEY = "lastParty";
 
 	private final Client client;
 	private final PartyService partyService;
 	private final GoldenDpsConfig config;
 	private final ChatNotifier chat;
 	private final RaidPartyDetector raidPartyDetector;
-	private final ConfigManager configManager;
+	private final SavedParties savedParties;
 
 	private final PartyLeader leader = new PartyLeader();
 	private final RaidParty raidParty = new RaidParty();
@@ -69,22 +63,18 @@ class PartyManager
 	private String lastParty;
 	/** GoldenDPS changed the party since the last tick. */
 	private volatile boolean changedByUs;
-	private boolean rememberedLoaded;
-	/** The last party you were in, for the Rejoin button. Kept over a client restart. */
-	private String lastPartyName;
-	private boolean lastPartyLoaded;
-	private String rememberedSaved;
 
 	@Inject
 	PartyManager(Client client, PartyService partyService, GoldenDpsConfig config, ChatNotifier chat,
-		RaidPartyDetector raidPartyDetector, ConfigManager configManager)
+		RaidPartyDetector raidPartyDetector, SavedParties savedParties)
 	{
-		this.configManager = configManager;
 		this.client = client;
 		this.partyService = partyService;
 		this.config = config;
 		this.chat = chat;
 		this.raidPartyDetector = raidPartyDetector;
+		this.savedParties = savedParties;
+		raidParty.remember(savedParties.raidParty());
 	}
 
 	/** You lead the party (as GoldenDPS sees it). */
@@ -117,33 +107,21 @@ class PartyManager
 	/** Join the last party you were in again. */
 	void rejoin()
 	{
-		String name = lastParty();
+		String name = savedParties.lastParty();
 		if (name != null)
 		{
 			join(name);
 		}
 	}
 
-	/** The last party you were in, or null. Your own party is left out: nobody else is in it. */
-	String lastParty()
-	{
-		if (!lastPartyLoaded)
-		{
-			lastPartyLoaded = true;
-			lastPartyName = configManager.getConfiguration(GoldenDpsConfig.STATE_GROUP, LAST_PARTY_KEY);
-		}
-		return lastPartyName;
-	}
-
+	/** Your own party is not kept for Rejoin: nobody else is in it. */
 	private void rememberLastParty()
 	{
 		String current = partyService.isInParty() ? partyService.getPartyPassphrase() : null;
-		if (current == null || RaidParty.isOwn(current) || current.equals(lastParty()))
+		if (current != null && !RaidParty.isOwn(current))
 		{
-			return;
+			savedParties.setLastParty(current);
 		}
-		lastPartyName = current;
-		configManager.setConfiguration(GoldenDpsConfig.STATE_GROUP, LAST_PARTY_KEY, current);
 	}
 
 	void leave()
@@ -151,6 +129,7 @@ class PartyManager
 		if (partyService.isInParty())
 		{
 			ownPartyStopped = true;
+			raidParty.declined(partyService.getPartyPassphrase());
 			changeParty(null);
 			chat.info("you left the party.");
 		}
@@ -242,6 +221,7 @@ class PartyManager
 		if (leader.acceptKick(m.getMemberId(), m.target))
 		{
 			ownPartyStopped = true;
+			raidParty.declined(partyService.getPartyPassphrase());
 			changeParty(null);
 			chat.kicked("you were removed from the party" + bySuffix);
 		}
@@ -268,6 +248,8 @@ class PartyManager
 	void loggedOut(boolean toLoginScreen)
 	{
 		notices.reset();
+		reporters.clear();
+		instanceMates.clear();
 		if (!toLoginScreen)
 		{
 			return;
@@ -305,11 +287,21 @@ class PartyManager
 		}
 	}
 
+	/** The plugin is turned off: your own party goes too, as nobody else is in it and nothing would leave it. */
+	void pluginStopped()
+	{
+		if (partyService.isInParty() && RaidParty.isOwn(partyService.getPartyPassphrase()))
+		{
+			changeParty(null);
+		}
+	}
+
 	/** @param inRaid you are inside a raid */
 	void tick(long now, boolean inRaid)
 	{
-		updateInstanceMates();
 		watchOwnParty();
+		updateInstanceMates();
+		reporters.values().removeIf(last -> now - last > REPORTER_MS);
 		rememberLastParty();
 		updateRaidParty(inRaid);
 		updateOwnParty();
@@ -365,6 +357,8 @@ class PartyManager
 			}
 			else
 			{
+				reporters.remove(n.name);
+				instanceMates.remove(n.name);
 				chat.left(n.name + " left the party.");
 			}
 		}
@@ -392,6 +386,7 @@ class PartyManager
 				party.add(n);
 			}
 		}
+		instanceMates.retainAll(party);
 		for (Player p : wv.players())
 		{
 			String n = p == null ? null : Names.clean(p.getName());
@@ -410,9 +405,8 @@ class PartyManager
 		}
 		RaidPartyDetector.Detected raid = raidPartyDetector.current();
 		String current = partyService.isInParty() ? partyService.getPartyPassphrase() : null;
-		loadRememberedRaidParty();
 		RaidParty.Action action = raidParty.tick(raid.partyName, current, inRaid);
-		saveRememberedRaidParty();
+		savedParties.setRaidParty(raidParty.getRemembered());
 		if (action.join != null)
 		{
 			changeParty(action.join);
@@ -425,63 +419,22 @@ class PartyManager
 		}
 	}
 
-	/** After a client restart: the raid party you were in, if it is recent. */
-	private void loadRememberedRaidParty()
-	{
-		if (rememberedLoaded)
-		{
-			return;
-		}
-		rememberedLoaded = true;
-		String saved = configManager.getConfiguration(GoldenDpsConfig.STATE_GROUP, RAID_PARTY_KEY);
-		int split = saved == null ? -1 : saved.lastIndexOf('|');
-		if (split <= 0)
-		{
-			return;
-		}
-		try
-		{
-			long savedAt = Long.parseLong(saved.substring(split + 1));
-			if (System.currentTimeMillis() - savedAt <= REMEMBER_MS)
-			{
-				raidParty.remember(saved.substring(0, split));
-			}
-		}
-		catch (NumberFormatException ignored)
-		{
-			// an unreadable value is the same as none
-		}
-		rememberedSaved = raidParty.getRemembered();
-	}
-
-	private void saveRememberedRaidParty()
-	{
-		String name = raidParty.getRemembered();
-		if (Objects.equals(name, rememberedSaved))
-		{
-			return;
-		}
-		rememberedSaved = name;
-		if (name == null)
-		{
-			configManager.unsetConfiguration(GoldenDpsConfig.STATE_GROUP, RAID_PARTY_KEY);
-		}
-		else
-		{
-			configManager.setConfiguration(GoldenDpsConfig.STATE_GROUP, RAID_PARTY_KEY,
-				name + "|" + System.currentTimeMillis());
-		}
-	}
-
 	/** A party lost without GoldenDPS (RuneLite's Party panel, a dropped connection) stops own parties until logout. */
 	private void watchOwnParty()
 	{
 		String current = partyService.isInParty() ? partyService.getPartyPassphrase() : null;
-		boolean lostByOthers = lastParty != null && !lastParty.equals(current) && !changedByUs;
+		boolean changed = lastParty != null && !lastParty.equals(current);
+		if (changed)
+		{
+			reporters.clear();
+			instanceMates.clear();
+		}
+		boolean lostByOthers = changed && !changedByUs;
 		// a party you lose (left in RuneLite's panel, or a dropped connection) must not be swapped
 		// for an own party behind your back: you may want to join your friends again
 		if (lostByOthers && (current == null || RaidParty.isOwn(lastParty)))
 		{
+			raidParty.declined(lastParty);
 			ownPartyStopped = true;
 		}
 		lastParty = current;
@@ -512,7 +465,7 @@ class PartyManager
 	{
 		GoldenDpsPartyPanel.View v = new GoldenDpsPartyPanel.View();
 		v.inParty = partyService.isInParty();
-		v.lastParty = lastParty();
+		v.lastParty = savedParties.lastParty();
 		if (!v.inParty)
 		{
 			return v;

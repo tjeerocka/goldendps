@@ -16,7 +16,7 @@ public class BarrowsRunTest
 
 	private static void hit(FightTracker t, BarrowsRun run, long ms, String key, String name, boolean boss)
 	{
-		t.playerHit(ms, "Me", PlayerKind.LOCAL, key, 1, name, boss, 30, false);
+		t.playerHit(ms, "Me", PlayerKind.LOCAL, key, 1, name, boss, 30, false, null, false);
 		run.hit(ms, name);
 	}
 

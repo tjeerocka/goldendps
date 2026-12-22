@@ -26,6 +26,17 @@ public class RaidPartyTest
 	}
 
 	@Test
+	public void leavingOrBeingKickedStopsAutomaticRejoining()
+	{
+		RaidParty r = new RaidParty();
+		assertEquals(P1, tickUntilStable(r, P1, null));
+		r.declined(P1);
+		assertNull(tickUntilStable(r, P1, null));
+		assertNull(r.tick(null, null, true).join);
+		assertEquals(P2, tickUntilStable(r, P2, null));
+	}
+
+	@Test
 	public void everyoneGetsTheSameName()
 	{
 		String a = RaidParty.partyName(TOB, 302, Arrays.asList("Kurt Yoghurt", "Zezima", "", null));

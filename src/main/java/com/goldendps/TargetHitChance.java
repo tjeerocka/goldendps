@@ -1,11 +1,11 @@
 package com.goldendps;
 
 import com.goldendps.model.DefenceDrains;
+import com.goldendps.model.DrainedNpc;
 import com.goldendps.model.HitChance;
 import com.goldendps.model.NpcStats;
 import com.goldendps.model.PlayerState;
 import com.goldendps.model.PuzzleNpcs;
-import com.goldendps.model.RaidScaling;
 import com.goldendps.model.RecentTarget;
 import com.goldendps.model.TargetMatcher;
 import com.goldendps.model.WeaponStyles;
@@ -21,7 +21,9 @@ import net.runelite.api.Player;
 import net.runelite.api.Prayer;
 import net.runelite.api.Skill;
 import net.runelite.api.WorldView;
+import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.NpcID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.game.ItemEquipmentStats;
@@ -57,27 +59,25 @@ class TargetHitChance
 	private final Client client;
 	private final ItemManager itemManager;
 	private final SlayerPluginService slayer;
-	private final NpcStats npcStats;
 	private final WeaponStyles weaponStyles;
 	private final DefenceDrains defence;
-	private final RaidScaling raid;
 	private final CombatEvents combat;
+	private final BossPhases phases;
 	private final YourSpells spells;
 	private final Bosses bosses;
 	private final RecentTarget<NPC> recentTarget = new RecentTarget<>();
 
-	TargetHitChance(Client client, ItemManager itemManager, SlayerPluginService slayer, NpcStats npcStats,
-		WeaponStyles weaponStyles, DefenceDrains defence, RaidScaling raid, CombatEvents combat, YourSpells spells,
+	TargetHitChance(Client client, ItemManager itemManager, SlayerPluginService slayer,
+		WeaponStyles weaponStyles, DefenceDrains defence, CombatEvents combat, BossPhases phases, YourSpells spells,
 		Bosses bosses)
 	{
 		this.client = client;
 		this.itemManager = itemManager;
 		this.slayer = slayer;
-		this.npcStats = npcStats;
 		this.weaponStyles = weaponStyles;
 		this.defence = defence;
-		this.raid = raid;
 		this.combat = combat;
+		this.phases = phases;
 		this.spells = spells;
 		this.bosses = bosses;
 	}
@@ -91,7 +91,9 @@ class TargetHitChance
 			return null;
 		}
 		String name = Names.clean(npc.getName());
-		NpcStats.Npc stats = raid.apply(npcStats.get(npc.getId(), name));
+		int baseHp = BossHealth.barBaseHp(client, npc);
+		String key = TargetMatcher.key(client.getWorld(), npc.getIndex());
+		NpcStats.Npc stats = defence.currentStats(key, npc.getId(), name, baseHp);
 		PlayerState state = readPlayer();
 		// RuneLite's Slayer plugin knows the monsters of your task (none when that plugin is off)
 		state.onTask = slayer.getTargets().contains(npc);
@@ -103,25 +105,72 @@ class TargetHitChance
 		state.autocastElement = spells.autocastElement();
 		state.autocastDemonbane = spells.autocastDemonbane();
 		state.markOfDarkness = spells.markOfDarkness();
-		state.soulreaperStacks = combat.soulreaperStacks();
+		state.soulreaperStacks = client.getVarpValue(VarPlayerID.SOULREAPER_STACKS);
 		state.inWilderness = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1;
 		state.standardSpellbook = client.getVarbitValue(VarbitID.SPELLBOOK) == 0;
 		WeaponStyles.Style style = weaponStyles.style(state.weaponId, state.weaponName, state.styleSlot);
-		if (stats == null || (style == null && state.clickedSpell == null))
+		if (style == null && state.clickedSpell == null)
 		{
 			return null;
 		}
-		String key = TargetMatcher.key(client.getWorld(), npc.getIndex());
-		DefenceDrains.Target lowered = defence.get(key);
-		int defenceNow = lowered == null ? stats.defence : lowered.getCurrent();
+		WeaponStyles.Type type = state.clickedSpell == null ? style.type : WeaponStyles.Type.MAGIC;
+		if (npc.getId() == NpcID.DOM_BOSS_SHIELDED)
+		{
+			double chance = HitChance.demonbane(state, type) ? 1 : 0;
+			return new Result(key, name, state.specialAttack, chance, chance);
+		}
+		if (npc.getId() == NpcID.DOM_BOSS_BURROWED || phases.isUnshieldedDemon(npc)
+			|| (type.isMelee() && guaranteedMelee(npc)))
+		{
+			return new Result(key, name, state.specialAttack, 1, 1);
+		}
+		if (stats == null)
+		{
+			return null;
+		}
+		DrainedNpc lowered = defence.get(key);
+		if (npc.getId() == NpcID.YAMA)
+		{
+			// Another tank's selected attack style is not exposed by the client.
+			Player local = client.getLocalPlayer();
+			Boolean magic = null;
+			if (local != null && npc.getInteracting() == local)
+			{
+				magic = state.clickedSpell != null || style.type == WeaponStyles.Type.MAGIC;
+			}
+			stats = stats.yamaPhase(npc.getHealthRatio(), npc.getHealthScale(), magic);
+			if (lowered != null)
+			{
+				lowered.updateMagicBonus(stats.magic);
+			}
+		}
+		int baseDefence = stats.defenceAtHealth(BossHealth.barHp(client, npc), baseHp,
+			npc.getHealthRatio(), npc.getHealthScale());
+		int defenceNow = lowered == null || stats.hasRule("no-defence-drain") ? baseDefence : lowered.getCurrent();
 		int magicNow = lowered == null ? stats.magicLevel : lowered.getMagicCurrent();
-		if (state.specialAttack && DefenceDrains.warhammerSpecSurelyHits(stats, state.weaponName, lowered))
+		if (state.specialAttack && state.clickedSpell == null
+			&& defence.tektonSpecSurelyHits(stats, state.weaponName, key))
 		{
 			return new Result(key, name, true, 1, 1);
 		}
 		NpcStats.Npc statsNow = lowered == null ? stats : stats.withMagicBonus(lowered.getMagicBonusCurrent());
 		return new Result(key, name, state.specialAttack, HitChance.of(state, style, statsNow, defenceNow, magicNow),
-			HitChance.of(state, style, stats, stats.defence, stats.magicLevel));
+			HitChance.of(state, style, stats, baseDefence, stats.magicLevel));
+	}
+
+	private static boolean guaranteedMelee(NPC npc)
+	{
+		if (npc.getId() == NpcID.PMOON_BOSS_ECLIPSE_CLONE)
+		{
+			return true;
+		}
+		if (npc.getId() != NpcID.TFA_BORK)
+		{
+			return false;
+		}
+		int animation = npc.getAnimation();
+		return animation == AnimationID.BORK_STUNNED || animation == AnimationID.NPC_BORK_STUN01
+			|| animation == AnimationID.NPC_BORK_12_CYCLE_STUN01 || animation == AnimationID.NPC_BORK_14_CYCLE_STUN01;
 	}
 
 	/** The monster you attack, or the one you attacked shortly before while it is still there. */
@@ -138,7 +187,7 @@ class TargetHitChance
 	/** Talking to an NPC also makes it the one you interact with, so only NPCs you can fight count. */
 	private static boolean canAttack(NPC npc)
 	{
-		if (PuzzleNpcs.is(npc.getName()))
+		if (PuzzleNpcs.is(Names.clean(npc.getName())))
 		{
 			return false;
 		}
@@ -188,12 +237,25 @@ class TargetHitChance
 			}
 			String itemName = client.getItemDefinition(id).getName();
 			p.worn.add(itemName);
+			ItemStats stats = itemManager.getItemStats(id);
 			if (slot == EquipmentInventorySlot.WEAPON.getSlotIdx())
 			{
 				p.weaponId = id;
 				p.weaponName = itemName;
+				p.twoHanded = stats != null && stats.getEquipment() != null && stats.getEquipment().isTwoHanded();
 			}
-			addBonuses(p, itemManager.getItemStats(id));
+			else if (slot == EquipmentInventorySlot.AMMO.getSlotIdx())
+			{
+				p.ammoId = id;
+			}
+			else if (slot == EquipmentInventorySlot.CAPE.getSlotIdx() && itemName.contains("Dizana's")
+				&& !itemName.contains("(broken)") && !itemName.contains("(mangled)"))
+			{
+				ItemContainer quiver = client.getItemContainer(InventoryID.DIZANAS_QUIVER_AMMO);
+				Item ammo = quiver == null ? null : quiver.getItem(0);
+				p.quiverAmmoId = ammo == null ? 0 : ammo.getId();
+			}
+			addBonuses(p, stats);
 		}
 		return p;
 	}

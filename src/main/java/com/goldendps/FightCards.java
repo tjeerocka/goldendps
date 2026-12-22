@@ -13,8 +13,9 @@ import com.goldendps.model.MonsterStats;
 import com.goldendps.model.PlayerKind;
 import com.goldendps.model.TargetDamage;
 import java.awt.Color;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,11 +26,12 @@ import javax.swing.JPanel;
 /** The cards of the panel's fight details: the summary, one per player and one per target. Swing thread only. */
 final class FightCards
 {
+	private static final DateTimeFormatter STARTED = DateTimeFormatter.ofPattern("dd MMM HH:mm");
+
 	private FightCards()
 	{
 	}
 
-	/** Only one player did damage: no group numbers, no shares. */
 	/** A raid's bosses with their times and how each compares with its PB. */
 	static JPanel bossTimes(List<String[]> bossTimes)
 	{
@@ -59,14 +61,15 @@ final class FightCards
 		FightReport r = d.report;
 		JPanel card = section();
 		card.add(bold(r.getTitle(), PanelTheme.current().heading));
-		card.add(line("Time", Format.preciseDuration(r.getDurationMs()) + (d.paused ? " (paused)" : d.running ? " (live)" : "")));
+		String state = d.paused ? " (paused)" : d.running ? " (live)" : "";
+		card.add(line("Time", Format.preciseDuration(r.getDurationMs()) + state));
 		if (d.fights > 0)
 		{
 			card.add(line("Fights", String.valueOf(d.fights)));
 		}
 		else
 		{
-			card.add(line("Started", new SimpleDateFormat("dd MMM HH:mm").format(new Date(d.startMs))));
+			card.add(line("Started", STARTED.format(Instant.ofEpochMilli(d.startMs).atZone(ZoneId.systemDefault()))));
 		}
 		boolean solo = r.isSolo();
 		card.add(line(solo ? "Damage" : "Group damage", Format.amount(r.getTotalDamage())));
@@ -118,12 +121,12 @@ final class FightCards
 		card.add(bold(name, nameColor));
 		if (!solo)
 		{
-			card.add(line("Damage", Format.amount(row.damage) + "  (" + Format.percent(row.percent) + ")"));
+			card.add(line("Damage", amountAndPercent(row.damage, row.percent)));
 			card.add(line("DPS", Format.dps(row.dps)));
 		}
 		if (!solo && bossRow != null && bossRow.damage > 0 && bossRow.damage != row.damage)
 		{
-			card.add(line("Boss damage", Format.amount(bossRow.damage) + "  (" + Format.percent(bossRow.percent) + ")"));
+			card.add(line("Boss damage", amountAndPercent(bossRow.damage, bossRow.percent)));
 			card.add(line("Boss DPS", Format.dps(bossRow.dps)));
 		}
 		if (!row.isPlayer())
@@ -168,9 +171,10 @@ final class FightCards
 			boolean open = openSources.contains(key);
 			Color color = CombatColor.ofSource(source.name).color();
 			JComponent l = line(indent + (open ? "- " : "+ ") + source.name,
-				Format.amount(source.damage) + "  (" + Format.percent(source.percent) + ")", color);
-			l.setToolTipText(String.format("%s: %d hits, %d misses, biggest %d, average %.1f per attack. Click for accuracy.",
-				source.name, source.hits, source.misses, source.biggestHit, source.average()));
+				amountAndPercent(source.damage, source.percent), color);
+			l.setToolTipText(String.format("%s: %d hits, %d misses, biggest %d, average %.1f per attack."
+				+ " Click for accuracy.", source.name, source.hits, source.misses, source.biggestHit,
+				source.average()));
 			PanelWidgets.clickable(l, () -> toggleSource.accept(key));
 			card.add(l);
 			if (open)
@@ -244,8 +248,14 @@ final class FightCards
 		addIfAny(card, "  On others", row.healOther);
 		if (row.overheal > 0)
 		{
-			card.add(line("Overhealing", Format.percent(row.overhealPercent()) + "  (" + Format.amount(row.overheal) + ")"));
+			String overheal = Format.percent(row.overhealPercent()) + "  (" + Format.amount(row.overheal) + ")";
+			card.add(line("Overhealing", overheal));
 		}
+	}
+
+	private static String amountAndPercent(long amount, double percent)
+	{
+		return Format.amount(amount) + "  (" + Format.percent(percent) + ")";
 	}
 
 	private static void addIfAny(JPanel card, String label, long amount)
@@ -265,7 +275,8 @@ final class FightCards
 		for (Map.Entry<String, Long> byPlayer : target.byPlayer.entrySet())
 		{
 			double percent = target.total == 0 ? 0 : 100.0 * byPlayer.getValue() / target.total;
-			card.add(line("  " + byPlayer.getKey(), Format.amount(byPlayer.getValue()) + " (" + Format.percent(percent) + ")"));
+			String damage = Format.amount(byPlayer.getValue()) + " (" + Format.percent(percent) + ")";
+			card.add(line("  " + byPlayer.getKey(), damage));
 			TargetDamage attacks = target.attacksByPlayer.get(byPlayer.getKey());
 			if (attacks != null)
 			{

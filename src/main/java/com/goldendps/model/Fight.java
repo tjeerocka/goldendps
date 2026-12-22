@@ -14,6 +14,8 @@ public class Fight
 	/** Shortest duration used for DPS: one game tick. */
 	public static final long MIN_DURATION_MS = TICK_MS;
 
+	/** Session-only comparison, discarded with this fight when history is trimmed. */
+	public transient BossRecords.Compare comparison;
 	public String id;
 	public String sessionId;
 	public long startMs;
@@ -63,7 +65,43 @@ public class Fight
 	/** A whole raid in which every boss died, or a finished run. */
 	public boolean isCompleteRaid()
 	{
-		return isWholeRaid() && endMs > 0 && (run || bossDiedMs() > 0);
+		if (!isWholeRaid() || endMs <= 0)
+		{
+			return false;
+		}
+		if (run || gameTimeMs > 0)
+		{
+			return true;
+		}
+		// Leaving between rooms also leaves every engaged boss dead.
+		if (bossDiedMs() <= 0)
+		{
+			return false;
+		}
+		for (TargetStats target : targets.values())
+		{
+			if (target.boss && target.engaged && isFinalBoss(target.name))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean isFinalBoss(String name)
+	{
+		switch (raid)
+		{
+			case RaidZone.COX:
+				return "Great Olm".equalsIgnoreCase(name);
+			case RaidZone.TOB:
+				return "Verzik Vitur".equalsIgnoreCase(name);
+			case RaidZone.TOA:
+				return "Tumeken's Warden".equalsIgnoreCase(name) || "Elidinis' Warden".equalsIgnoreCase(name);
+			default:
+				// Keep the existing completion rule for raids without a known final boss.
+				return true;
+		}
 	}
 
 	public boolean isActive()
@@ -292,7 +330,6 @@ public class Fight
 		return title(false);
 	}
 
-	/** The raid, or the boss or target that took the most damage. */
 	/** "Great Olm (Left claw)" is part of "Great Olm": one boss, one record. */
 	static String bossName(String npcName)
 	{
@@ -302,6 +339,7 @@ public class Fight
 		return name.equals("Abyssal portal") ? "Vespula portal" : name;
 	}
 
+	/** The raid, or the boss or target that took the most damage. */
 	public String title(boolean bossOnly)
 	{
 		if (isWholeRaid() && !bossOnly)

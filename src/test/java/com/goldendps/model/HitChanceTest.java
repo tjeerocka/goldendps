@@ -58,6 +58,79 @@ public class HitChanceTest
 	}
 
 	@Test
+	public void shieldRequiresDemonbaneAttack()
+	{
+		me.weaponName = "Emberlight";
+		assertTrue(HitChance.demonbane(me, WeaponStyles.Type.SLASH));
+		me.clickedSpell = "Ice Barrage";
+		assertTrue(!HitChance.demonbane(me, WeaponStyles.Type.MAGIC));
+		me.clickedSpell = "Dark Demonbane";
+		assertTrue(HitChance.demonbane(me, WeaponStyles.Type.MAGIC));
+		me.clickedSpell = null;
+		me.weaponName = "Scorching bow";
+		assertTrue(HitChance.demonbane(me, WeaponStyles.Type.STANDARD));
+	}
+
+	@Test
+	public void araxyteGuaranteesCheckStyleAndCompatibleAmmo() throws Exception
+	{
+		NpcStats stats = NpcStats.load();
+		for (int id : new int[]{13671, 13675})
+		{
+			NpcStats.Npc npc = stats.get(id, null);
+			PlayerState p = new PlayerState();
+			WeaponStyles.Style style = new WeaponStyles.Style(WeaponStyles.Type.CRUSH, 0);
+			p.crushBonus = 60;
+			assertEquals(1, HitChance.of(p, style, npc, 50, 1), D);
+			p.slashBonus = 60;
+			assertTrue(HitChance.of(p, style, npc, 50, 1) < 1);
+			p.weaponName = "Noxious halberd";
+			assertEquals(1, HitChance.of(p, style, npc, 50, 1), D);
+			p.weaponName = "Rune crossbow";
+			p.weaponId = 9185;
+			p.rangedBonus = 70;
+			p.ammoId = 21905;
+			style = new WeaponStyles.Style(WeaponStyles.Type.HEAVY, 0);
+			assertTrue(HitChance.of(p, style, npc, 50, 1) < 1);
+			p.quiverAmmoId = 9242;
+			assertEquals(1, HitChance.of(p, style, npc, 50, 1), D);
+			p.weaponName = "Twisted bow";
+			p.weaponId = 20997;
+			p.ammoId = 11212;
+			assertTrue(HitChance.of(p, style, npc, 50, 1) < 1);
+		}
+	}
+
+	@Test
+	public void demonbaneAccuracyUsesTheMonstersVulnerability() throws Exception
+	{
+		NpcStats stats = NpcStats.load();
+		me.clickedSpell = "Inferior Demonbane";
+		me.markOfDarkness = true;
+		me.weaponName = "Purging staff";
+		long base = 108L * 114;
+		assertEquals(base + base * 96 / 100,
+			HitChance.attackRoll(me, WeaponStyles.CLICKED_SPELL, stats.get(14176, "Yama")));
+		assertEquals(base + base * 56 / 100,
+			HitChance.attackRoll(me, WeaponStyles.CLICKED_SPELL, stats.get(12191, "Duke Sucellus")));
+		assertEquals(base + base * 20 / 100,
+			HitChance.attackRoll(me, WeaponStyles.CLICKED_SPELL, stats.get(16665, "Dreadnoth the Jellied")));
+	}
+
+	@Test
+	public void guaranteedSpecialsDoNotRollAgainstDefence()
+	{
+		WeaponStyles.Style style = WEAPONS.style(4151, "Abyssal whip", 0);
+		me.specialAttack = true;
+		me.weaponName = "Voidwaker";
+		assertEquals(1, HitChance.of(me, style, vorkath, 214, 150), D);
+		me.weaponName = "Dawnbringer";
+		assertEquals(1, HitChance.of(me, style, vorkath, 214, 150), D);
+		me.weaponName = null;
+		assertTrue(HitChance.of(me, style, vorkath, 214, 150) < 1);
+	}
+
+	@Test
 	public void meleeWithPietyOnAccurate()
 	{
 		me.prayers.add("PIETY");
@@ -463,5 +536,84 @@ public class HitChanceTest
 		assertEquals(1, HitChance.of(me, flick, rat, 10, 1), D);
 		me.clickedSpell = "Fire Strike";
 		assertTrue(HitChance.of(me, flick, rat, 10, 1) < 1);
+	}
+
+	@Test
+	public void guaranteedBowSpecialsRequireCompatibleArrows()
+	{
+		WeaponStyles.Style style = WEAPONS.style(20997, "Twisted bow", 0);
+		String[] bows = {"Seercull", "Magic longbow", "Magic comp bow"};
+		int[] bowIds = {6724, 859, 10284};
+		for (int i = 0; i < bows.length; i++)
+		{
+			me.weaponName = bows[i];
+			me.weaponId = bowIds[i];
+			me.specialAttack = true;
+			me.ammoId = 0;
+			me.quiverAmmoId = 0;
+			assertEquals(0, HitChance.of(me, style, vorkath, 214, 150), D);
+			me.ammoId = 11212; // Dragon arrows require a stronger bow.
+			assertEquals(0, HitChance.of(me, style, vorkath, 214, 150), D);
+			me.ammoId = 892;
+			assertEquals(1, HitChance.of(me, style, vorkath, 214, 150), D);
+			me.ammoId = 9144;
+			me.quiverAmmoId = 21326;
+			assertEquals(1, HitChance.of(me, style, vorkath, 214, 150), D);
+			me.specialAttack = false;
+			assertTrue(HitChance.of(me, style, vorkath, 214, 150) < 1);
+		}
+	}
+
+	@Test
+	public void conflictionOnlyAffectsOneHandedMagic()
+	{
+		me.clickedSpell = "Ice Barrage";
+		double single = HitChance.of(me, null, vorkath, 214, 150);
+		me.worn = Collections.singletonList("Confliction gauntlets");
+		long roll = 108L * 114;
+		long defence = 159L * 304;
+		double twice = HitChance.fangChance(roll, defence);
+		double expected = twice / (1 + twice - single);
+		assertEquals(expected, HitChance.of(me, null, vorkath, 214, 150), D);
+		me.twoHanded = true;
+		assertEquals(single, HitChance.of(me, null, vorkath, 214, 150), D);
+		me.twoHanded = false;
+		me.worn = Arrays.asList("Confliction gauntlets", "Brimstone ring");
+		assertEquals(0.75 * expected + 0.25 * HitChance.chance(roll, defence * 9 / 10),
+			HitChance.of(me, null, vorkath, 214, 150), D);
+	}
+
+	@Test
+	public void dawnbringerNormalAttacksAlwaysHitPhaseOneOnly() throws Exception
+	{
+		NpcStats stats = NpcStats.load();
+		WeaponStyles.Style style = WEAPONS.style(12899, "Trident of the swamp", 0);
+		me.weaponName = "Dawnbringer";
+		for (int id : new int[]{8370, 10831, 10848})
+		{
+			NpcStats.Npc phaseOne = stats.get(id, null);
+			assertEquals(1, HitChance.of(me, style, phaseOne, phaseOne.defence, phaseOne.magicLevel), D);
+		}
+		assertTrue(HitChance.of(me, style, stats.get(8372, null), 200, 150) < 1);
+	}
+
+	@Test
+	public void titanElementalsUseMagicBonusAndVoidWithACap() throws Exception
+	{
+		NpcStats stats = NpcStats.load();
+		me.clickedSpell = "Water Blast";
+		for (int id : new int[]{14150, 14151})
+		{
+			NpcStats.Npc elemental = stats.get(id, null);
+			me.worn = Collections.emptyList();
+			me.magicBonus = -20;
+			assertEquals(0.30, HitChance.of(me, null, elemental, 20, 1), D);
+			me.magicBonus = 10;
+			assertEquals(0.40, HitChance.of(me, null, elemental, 20, 1), D);
+			me.worn = Arrays.asList("Void mage helm", "Elite void top", "Elite void robe", "Void knight gloves");
+			assertEquals(0.58, HitChance.of(me, null, elemental, 20, 1), D);
+			me.magicBonus = 50;
+			assertEquals(1, HitChance.of(me, null, elemental, 20, 1), D);
+		}
 	}
 }

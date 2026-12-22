@@ -48,13 +48,70 @@ class GoldenDpsOverlay extends Overlay
 
 	private final GoldenDpsPlugin plugin;
 	private final GoldenDpsConfig config;
+	private final BarrowsTracker barrows;
+
+	// Only the renderer touches these. Each meter keeps at most one report.
+	private final MeterRows mainRows = new MeterRows();
+	private final MeterRows bossRows = new MeterRows();
+
+	static final class MeterRows
+	{
+		private FightReport report;
+		private MeterMode mode;
+		private boolean compact;
+		private boolean maxHit;
+		private int limit;
+		private List<FightReport.PlayerRow> rows = Collections.emptyList();
+		String[] labels;
+		String[][] cells;
+		String[] names;
+
+		void update(FightReport report, MeterMode mode, boolean compact, boolean maxHit, int limit)
+		{
+			if (this.report == report && this.mode == mode && this.compact == compact
+				&& this.maxHit == maxHit && this.limit == limit)
+			{
+				return;
+			}
+			this.report = report;
+			this.mode = mode;
+			this.compact = compact;
+			this.maxHit = maxHit;
+			this.limit = limit;
+			rows = report == null ? Collections.emptyList() : report.sorted(mode);
+			int shown = Math.min(rows.size(), Math.max(0, limit));
+			labels = compact ? new String[]{""} : columnLabels(mode, maxHit);
+			cells = new String[shown][];
+			names = new String[shown];
+			if (shown == 0)
+			{
+				return;
+			}
+			// Include hidden players in percentages and name disambiguation.
+			double total = 0;
+			for (FightReport.PlayerRow row : rows)
+			{
+				total += FightReport.value(row, mode);
+			}
+			Map<String, String> shortNames = compact ? ShortNames.of(rows.stream().map(r -> r.name)
+				.collect(Collectors.toList())) : null;
+			for (int i = 0; i < shown; i++)
+			{
+				FightReport.PlayerRow row = rows.get(i);
+				cells[i] = compact ? new String[]{compactValue(row, mode)} : columnValues(row, mode, total, maxHit);
+				String name = compact ? shortNames.get(row.name) : row.name;
+				names[i] = (compact ? "" : (i + 1) + ". ") + (row.isEstimate() ? "~" : "") + name;
+			}
+		}
+	}
 
 	@Inject
-	GoldenDpsOverlay(GoldenDpsPlugin plugin, GoldenDpsConfig config)
+	GoldenDpsOverlay(GoldenDpsPlugin plugin, GoldenDpsConfig config, BarrowsTracker barrows)
 	{
 		super(plugin);
 		this.plugin = plugin;
 		this.config = config;
+		this.barrows = barrows;
 		setPosition(OverlayPosition.TOP_LEFT);
 		setPriority(PRIORITY_LOW);
 
@@ -64,10 +121,13 @@ class GoldenDpsOverlay extends Overlay
 		}
 		addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Toggle", "Boss only", e -> plugin.setBossOnly(!config.bossOnly()));
 		addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Toggle", "Fight / Session", e -> plugin.setScope(
-			config.overlayScope() == GoldenDpsConfig.Scope.FIGHT ? GoldenDpsConfig.Scope.SESSION : GoldenDpsConfig.Scope.FIGHT));
+			config.overlayScope() == GoldenDpsConfig.Scope.FIGHT
+				? GoldenDpsConfig.Scope.SESSION
+				: GoldenDpsConfig.Scope.FIGHT));
 		for (ReportKind kind : ReportKind.values())
 		{
-			addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Report to party", kind.label, e -> plugin.reportOverlayToParty(kind));
+			addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Report to party", kind.label,
+				e -> plugin.reportOverlayToParty(kind));
 		}
 		addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Reset", "Session", e -> plugin.resetSession());
 		addMenuEntry(MenuAction.RUNELITE_OVERLAY_CONFIG, OverlayManager.OPTION_CONFIGURE, "GoldenDPS");
@@ -81,12 +141,16 @@ class GoldenDpsOverlay extends Overlay
 			return null;
 		}
 		MeterMode mode = config.overlayMode();
-		FightReport report = plugin.overlayReport();
-		List<FightReport.PlayerRow> rows = report == null ? Collections.emptyList() : report.sorted(mode);
-		BossMeter boss = plugin.bossMeter();
-		List<FightReport.PlayerRow> bossRows = boss == null ? Collections.emptyList() : boss.report.sorted(MeterMode.DAMAGE);
-		String barrows = plugin.barrowsRunTime();
-		if (rows.isEmpty() && bossRows.isEmpty() && barrows == null && config.hideWhenEmpty())
+		DisplayCache shown = plugin.display();
+		FightReport report = shown.meter();
+		BossMeter boss = shown.bossMeter();
+		boolean compact = config.compactOverlay();
+		boolean maxHit = config.showMaxHit();
+		int limit = config.maxRows();
+		mainRows.update(report, mode, compact, maxHit, limit);
+		bossRows.update(boss == null ? null : boss.report, MeterMode.DAMAGE, compact, maxHit, limit);
+		String barrowsRun = barrows.liveTime();
+		if (mainRows.rows.isEmpty() && bossRows.rows.isEmpty() && barrowsRun == null && config.hideWhenEmpty())
 		{
 			return null;
 		}
@@ -94,14 +158,14 @@ class GoldenDpsOverlay extends Overlay
 		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
 		g.setFont(FontManager.getRunescapeSmallFont());
 		FontMetrics fm = g.getFontMetrics();
-		int width = config.compactOverlay() ? COMPACT_WIDTH : config.overlayWidth();
+		int width = compact ? COMPACT_WIDTH : config.overlayWidth();
 
 		int y = 0;
-		if (!rows.isEmpty() || !config.hideWhenEmpty())
+		if (!mainRows.rows.isEmpty() || !config.hideWhenEmpty())
 		{
-			y = drawMainMeter(g, fm, width, mode, report, rows);
+			y = drawMainMeter(g, fm, width, mode, report, shown);
 		}
-		if (boss != null && !bossRows.isEmpty())
+		if (boss != null && !bossRows.rows.isEmpty())
 		{
 			String title = "Boss - " + boss.report.getTitle() + (boss.dead ? " (dead)" : "");
 			// while the boss lives the PB pace says more than the PB itself
@@ -112,13 +176,13 @@ class GoldenDpsOverlay extends Overlay
 				: boss.paused ? Color.YELLOW : boss.dead ? Color.LIGHT_GRAY
 				: boss.paceMs != null ? (boss.paceMs <= 0 ? AHEAD_COLOR : BEHIND_COLOR) : Color.WHITE;
 			y = drawMeter(g, fm, gap(y), width, title, time, timeColor,
-				BOSS_HEADER_BG, boss.report, bossRows, MeterMode.DAMAGE);
+				BOSS_HEADER_BG, bossRows);
 		}
-		if (barrows != null)
+		if (barrowsRun != null)
 		{
-			boolean runPaused = plugin.isBarrowsRunPaused();
-			y = drawMeter(g, fm, gap(y), width, "Barrows run", (runPaused ? "paused " : "") + barrows,
-				runPaused ? Color.YELLOW : Color.WHITE, BOSS_HEADER_BG, null, Collections.emptyList(), MeterMode.DAMAGE);
+			boolean runPaused = barrows.isPaused();
+			y = drawMeter(g, fm, gap(y), width, "Barrows run", (runPaused ? "paused " : "") + barrowsRun,
+				runPaused ? Color.YELLOW : Color.WHITE, BOSS_HEADER_BG, null);
 		}
 		return new Dimension(width, y);
 	}
@@ -130,16 +194,15 @@ class GoldenDpsOverlay extends Overlay
 	}
 
 	private int drawMainMeter(Graphics2D g, FontMetrics fm, int width, MeterMode mode, FightReport report,
-		List<FightReport.PlayerRow> rows)
+		DisplayCache shown)
 	{
-		boolean paused = plugin.isFightPaused();
+		boolean paused = shown.isFightPaused();
 		String time = report == null ? "" : (paused ? "paused " : "") + Format.preciseDuration(report.getDurationMs());
-		Color timeColor = paused ? Color.YELLOW : plugin.isFightRunning() ? Color.WHITE : Color.LIGHT_GRAY;
-		if (config.compactOverlay())
+		Color timeColor = paused ? Color.YELLOW : shown.isFightRunning() ? Color.WHITE : Color.LIGHT_GRAY;
+		if (mainRows.compact)
 		{
 			// the label sits above the numbers it names: "Time: 0:48      Damage"
-			return drawMeter(g, fm, 0, width, "Time: " + time, mode.getLabel(), CATEGORY_COLOR, HEADER_BG, report,
-				rows, mode);
+			return drawMeter(g, fm, 0, width, "Time: " + time, mode.getLabel(), CATEGORY_COLOR, HEADER_BG, mainRows);
 		}
 		boolean session = config.overlayScope() == GoldenDpsConfig.Scope.SESSION;
 		String title = mode.getLabel() + (session ? " - Session" : " overall") + (config.bossOnly() ? " (boss)" : "");
@@ -147,16 +210,16 @@ class GoldenDpsOverlay extends Overlay
 		{
 			title += "  OH " + Format.percent(report.groupOverhealPercent());
 		}
-		return drawMeter(g, fm, 0, width, title, time, timeColor, HEADER_BG, report, rows, mode);
+		return drawMeter(g, fm, 0, width, title, time, timeColor, HEADER_BG, mainRows);
 	}
 
 	/** Draws a header and its bars; returns the y below them. */
 	private int drawMeter(Graphics2D g, FontMetrics fm, int top, int width, String title, String right,
-		Color rightColor, Color headerBg, FightReport report, List<FightReport.PlayerRow> rows, MeterMode mode)
+		Color rightColor, Color headerBg, MeterRows meter)
 	{
-		boolean compact = config.compactOverlay();
+		boolean compact = meter != null && meter.compact;
 		int rowH = fm.getHeight() + 3;
-		int shown = Math.min(rows.size(), config.maxRows());
+		int shown = meter == null ? 0 : meter.names.length;
 		// header, column labels (only with bars and not compact), bars
 		int labelRows = shown > 0 && !compact ? 1 : 0;
 		int height = rowH * (shown + 1 + labelRows) + PAD;
@@ -177,10 +240,8 @@ class GoldenDpsOverlay extends Overlay
 		}
 
 		// each column is as wide as its widest cell, laid out from the right
-		boolean maxHit = config.showMaxHit();
-		String[] labels = compact ? new String[]{""} : columnLabels(mode, maxHit);
-		double total = report.total(mode);
-		String[][] cells = new String[shown][];
+		String[] labels = meter.labels;
+		String[][] cells = meter.cells;
 		int[] colW = new int[labels.length];
 		for (int c = 0; c < labels.length; c++)
 		{
@@ -188,7 +249,6 @@ class GoldenDpsOverlay extends Overlay
 		}
 		for (int i = 0; i < shown; i++)
 		{
-			cells[i] = compact ? new String[]{compactValue(rows.get(i), mode)} : columnValues(rows.get(i), mode, total, maxHit);
 			for (int c = 0; c < labels.length; c++)
 			{
 				colW[c] = Math.max(colW[c], fm.stringWidth(cells[i][c]));
@@ -212,9 +272,8 @@ class GoldenDpsOverlay extends Overlay
 				drawText(g, labels[c], colRight[c] - fm.stringWidth(labels[c]), labelY, CATEGORY_COLOR);
 			}
 		}
-		Map<String, String> shortNames = compact ? ShortNames.of(rows.stream().map(r -> r.name)
-			.collect(Collectors.toList())) : null;
-
+		List<FightReport.PlayerRow> rows = meter.rows;
+		MeterMode mode = meter.mode;
 		double max = FightReport.value(rows.get(0), mode);
 		for (int i = 0; i < shown; i++)
 		{
@@ -230,9 +289,7 @@ class GoldenDpsOverlay extends Overlay
 			g.fillRect(PAD, y, barW, rowH - 2);
 
 			int rowTextY = y + textY - 1;
-			String name = compact ? shortNames.get(row.name) : row.name;
-			String left = (compact ? "" : (i + 1) + ". ") + (row.isEstimate() ? "~" : "") + name;
-			drawText(g, fit(fm, left, nameMaxW), PAD + 2, rowTextY, Color.WHITE);
+			drawText(g, fit(fm, meter.names[i], nameMaxW), PAD + 2, rowTextY, Color.WHITE);
 			for (int c = 0; c < labels.length; c++)
 			{
 				drawText(g, cells[i][c], colRight[c] - fm.stringWidth(cells[i][c]), rowTextY, Color.WHITE);
@@ -293,7 +350,8 @@ class GoldenDpsOverlay extends Overlay
 					? new String[]{Format.dps(row.dps), Format.amount(row.damage), max, Format.percent(row.percent)}
 					: new String[]{Format.dps(row.dps), Format.amount(row.damage), Format.percent(row.percent)};
 			case HEALING:
-				return new String[]{Format.amount(value), row.overheal > 0 ? Format.percent(row.overhealPercent()) : "-", share};
+				String overheal = row.overheal > 0 ? Format.percent(row.overhealPercent()) : "-";
+				return new String[]{Format.amount(value), overheal, share};
 			case DAMAGE_TAKEN:
 				return new String[]{Format.amount(value), share};
 			case DAMAGE:

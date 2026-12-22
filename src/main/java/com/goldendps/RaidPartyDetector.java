@@ -44,9 +44,12 @@ class RaidPartyDetector
 	}
 
 	private static final NamedRaid[] NAMED_RAIDS = {
-		new NamedRaid("ToB", VarbitID.TOB_CLIENT_PARTYSTATUS, VarClientID.TOB_CLIENT_NAME0, VarClientID.TOB_CLIENT_NAME4),
-		new NamedRaid("ToA", VarbitID.TOA_CLIENT_PARTYSTATUS, VarClientID.TOA_CLIENT_NAME0, VarClientID.TOA_CLIENT_NAME7),
-		new NamedRaid("Archive", VarbitID.TFA_CLIENT_PARTYSTATUS, VarClientID.TFA_CLIENT_NAME0, VarClientID.TFA_CLIENT_NAME7),
+		new NamedRaid("ToB", VarbitID.TOB_CLIENT_PARTYSTATUS,
+			VarClientID.TOB_CLIENT_NAME0, VarClientID.TOB_CLIENT_NAME4),
+		new NamedRaid("ToA", VarbitID.TOA_CLIENT_PARTYSTATUS,
+			VarClientID.TOA_CLIENT_NAME0, VarClientID.TOA_CLIENT_NAME7),
+		new NamedRaid("Archive", VarbitID.TFA_CLIENT_PARTYSTATUS,
+			VarClientID.TFA_CLIENT_NAME0, VarClientID.TFA_CLIENT_NAME7),
 	};
 
 	private final Client client;
@@ -73,7 +76,8 @@ class RaidPartyDetector
 			}
 		}
 		// CoX has no member list, but every member gets the same raid party id
-		return new Detected("CoX", RaidParty.coxPartyName(client.getWorld(),
-			client.getVarpValue(VarPlayerID.RAIDS_PARTY_GROUPHOLDER), client.getVarbitValue(VarbitID.RAIDS_CLIENT_PARTYSIZE)));
+		int partyId = client.getVarpValue(VarPlayerID.RAIDS_PARTY_GROUPHOLDER);
+		int partySize = client.getVarbitValue(VarbitID.RAIDS_CLIENT_PARTYSIZE);
+		return new Detected("CoX", RaidParty.coxPartyName(client.getWorld(), partyId, partySize));
 	}
 }

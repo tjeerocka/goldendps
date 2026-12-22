@@ -11,7 +11,8 @@ public final class Format
 	/** 950, 12.3k, 1.25m */
 	public static String amount(double v)
 	{
-		if (v >= 1_000_000)
+		// from here one decimal rounds up to "1000.0k"
+		if (v >= 999_950)
 		{
 			return String.format(Locale.US, "%.2fm", v / 1_000_000);
 		}

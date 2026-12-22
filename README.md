@@ -13,7 +13,7 @@ A DPS, damage and healing meter for groups and individuals.
   bosses, switch between fight and session, or report.
 - **Boss meter**: DPS over the boss time only, with your PB pace while the boss lives.
 - **Side panel**: kills per hour and every fight, with accuracy, biggest hit, healing, damage taken and a
-  breakdown per weapon, spec and spell.
+  breakdown per weapon, spec and spell. Accuracy counts the splashes of your spells as misses.
 - **Personal bests and monster stats** per boss, raid and Barrows run, solo and party kept apart.
 - **Raids and Barrows**: the whole raid or run is one fight, and every boss or brother also gets its own.
 - **Defence**: after a spec that lowers defence (DWH, Elder maul, BGS, Arclight and more), the monster shows
@@ -24,8 +24,11 @@ A DPS, damage and healing meter for groups and individuals.
   your special attack on, it shows the spec's chance. Uses RuneLite's Slayer plugin for your task.
 - **Report to party**: sends the damage or healing to the RuneLite party chat. The party leader sends a
   report after every boss kill (setting **Auto boss report**).
+- **Hitsplat colours** (off by default): your red hitsplats and your max hits in colours you pick. The game uses the
+  same image for the damage you take, so that changes too; the number stays white. A new colour shows after
+  logging out and back in.
 - **Themes**: Classic, Golden, Midnight or Colour-blind friendly (orange, blue and white instead of red and green)
-  for the side panel and the colors above monsters (setting **Theme**).
+  for the side panel and the colours above monsters (setting **Theme**).
 - **Fun extras** in group fights: a crown over the MVP and a burger or fries over the top healers.
 
 ## Good to know
@@ -41,6 +44,6 @@ A DPS, damage and healing meter for groups and individuals.
 
 ## Credits
 
-- Monster stats come from the [Old School RuneScape Wiki](https://oldschool.runescape.wiki)
+- Monster stats, boss phases and the ammunition of ranged weapons come from the [Old School RuneScape Wiki](https://oldschool.runescape.wiki)
   (CC BY-NC-SA 3.0), through the data of its DPS calculator.
 - The boss id list is taken from RuneLite's DPS Counter plugin (BSD 2-Clause).

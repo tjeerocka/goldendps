@@ -187,6 +187,25 @@ public class MonsterStats
 		return null;
 	}
 
+	public void mergeEarlier(MonsterStats earlier)
+	{
+		earlier.byName.forEach((key, old) -> byName.merge(key, old, (m, previous) ->
+		{
+			m.kills += previous.kills;
+			m.timedKills += previous.timedKills;
+			m.totalMs += previous.totalMs;
+			if (previous.fastestMs > 0 && (m.fastestMs == 0 || previous.fastestMs < m.fastestMs))
+			{
+				m.fastestMs = previous.fastestMs;
+			}
+			m.lastKillMs = Math.max(m.lastKillMs, previous.lastKillMs);
+			m.attacks.merge(previous.attacks);
+			previous.weapons.forEach((weapon, hits) ->
+				m.weapons.computeIfAbsent(weapon, k -> new TargetDamage()).merge(hits));
+			return m;
+		}));
+	}
+
 	public void remove(String name)
 	{
 		byName.remove(name);

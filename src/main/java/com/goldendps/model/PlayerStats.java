@@ -35,11 +35,6 @@ public class PlayerStats
 		this.kind = kind;
 	}
 
-	public void addHit(String targetKey, int amount, boolean miss)
-	{
-		addHit(targetKey, amount, miss, null, false);
-	}
-
 	/** @param sameAttack another hitsplat of the attack before, see {@link TargetDamage#add(int, boolean, boolean)} */
 	public void addHit(String targetKey, int amount, boolean miss, String source, boolean sameAttack)
 	{
@@ -83,11 +78,6 @@ public class PlayerStats
 	public long takenTotal()
 	{
 		return kind == PlayerKind.ESTIMATE ? seenTaken : damageTaken;
-	}
-
-	public void addHeal(HealType type, int amount)
-	{
-		addHeal(type, amount, 0);
 	}
 
 	public void addHeal(HealType type, int amount, int overheal)

@@ -8,6 +8,7 @@ import com.goldendps.model.HealthWatcher;
 import com.goldendps.model.PlayerKind;
 import com.goldendps.model.SameAttack;
 import com.goldendps.model.TargetMatcher;
+import java.util.ArrayList;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.WorldView;
@@ -21,8 +22,10 @@ import net.runelite.client.party.PartyService;
  */
 class PartyUpdates
 {
-	/** Other clients send the source as free text; anything this long is not a weapon or spell name. */
-	private static final int MAX_SOURCE_LENGTH = 64;
+	/** RuneScape names have at most 12 characters. */
+	private static final int MAX_NAME_LENGTH = 12;
+	/** Other clients send free text; anything this long is not a monster, weapon or spell name. */
+	private static final int MAX_TEXT_LENGTH = 64;
 
 	private final Client client;
 	private final PartyService partyService;
@@ -51,6 +54,22 @@ class PartyUpdates
 	void addHit(GoldenDpsUpdate.Hit hit)
 	{
 		outgoing.hits.add(hit);
+	}
+
+	void addSpellDrain(NPC npc, String spell)
+	{
+		WorldPoint pos = npc.getWorldLocation();
+		if (pos == null || !config.shareWithParty() || !party.inParty())
+		{
+			return;
+		}
+		GoldenDpsUpdate.Hit drain = new GoldenDpsUpdate.Hit(npc.getIndex(), npc.getId(), null, 0, false, false, pos);
+		drain.source = spell;
+		if (outgoing.spellDrains == null)
+		{
+			outgoing.spellDrains = new ArrayList<>();
+		}
+		outgoing.spellDrains.add(drain);
 	}
 
 	void addDamageTaken(int amount)
@@ -105,6 +124,10 @@ class PartyUpdates
 	/** Adds a party member's update to the fight. */
 	void receive(GoldenDpsUpdate update)
 	{
+		if (!update.validAmounts())
+		{
+			return;
+		}
 		PartyMember local = partyService.getLocalMember();
 		if (local != null && update.getMemberId() == local.getMemberId())
 		{
@@ -121,6 +144,13 @@ class PartyUpdates
 		party.reporterSeen(name, now);
 		boolean together = !config.othersOnlyTogether() || party.isInstanceMate(name);
 		boolean counted = together;
+		if (update.spellDrains != null)
+		{
+			for (GoldenDpsUpdate.Hit drain : update.spellDrains)
+			{
+				receiveSpellDrain(update.world, drain, name, together);
+			}
+		}
 		// one update holds one tick of hits
 		SameAttack theirAttacks = new SameAttack();
 		if (update.hits != null)
@@ -128,19 +158,26 @@ class PartyUpdates
 			for (GoldenDpsUpdate.Hit hit : update.hits)
 			{
 				// party members on an older GoldenDPS send the name with its color tags
-				String npcName = Names.clean(hit.npcName);
+				String npcName = fromParty(hit.npcName, MAX_TEXT_LENGTH);
 				boolean boss = hit.boss || bosses.isBoss(hit.npcId, npcName);
+				NPC npc = npcInScene(update.world, hit);
 				// away from you, only hits on a boss you can see count
-				if (!together && !(boss && npcInScene(update.world, hit) != null))
+				if (!together && !(boss && npc != null))
 				{
 					continue;
 				}
 				counted = true;
-				String source = hit.source == null || hit.source.length() > MAX_SOURCE_LENGTH ? null : hit.source;
-				String targetKey = partyTargetKey(update.world, hit, name);
-				tracker.playerHit(now, name, PlayerKind.PARTY, targetKey, hit.npcId, npcName, boss, hit.amount, hit.miss,
-					source, theirAttacks.belongsToLastAttack(0, targetKey, source));
-				defence.hit(client.getTickCount(), targetKey, hit.npcId, npcName, name, source, hit.amount, hit.miss);
+				String source = fromParty(hit.source, MAX_TEXT_LENGTH);
+				String targetKey = partyTargetKey(update.world, hit, npc, name);
+				boolean sameAttack = isSameAttack(theirAttacks, targetKey, source);
+				tracker.playerHit(now, name, PlayerKind.PARTY, targetKey, hit.npcId, npcName, boss, hit.amount,
+					hit.miss, source, sameAttack);
+				if (npc != null && targetKey.equals(TargetMatcher.key(update.world, hit.npcIndex)))
+				{
+					// only monsters you see too: nothing tells when one in another instance dies or leaves
+					defence.hit(client.getTickCount(), targetKey, hit.npcId, npcName, name, source, hit.amount,
+						hit.miss, BossHealth.barBaseHp(client, npc));
+				}
 			}
 		}
 		Fight current = tracker.getCurrent();
@@ -154,16 +191,53 @@ class PartyUpdates
 		tracker.heal(now, name, PlayerKind.PARTY, HealType.HEAL_OTHER, update.healOther);
 	}
 
+	/** A spell hits a monster once: a miss that is found late can come on the tick of the next spell. */
+	static boolean isSameAttack(SameAttack theirAttacks, String targetKey, String source)
+	{
+		return !YourSpells.dealsDamage(source) && theirAttacks.belongsToLastAttack(0, targetKey, source);
+	}
+
+	private void receiveSpellDrain(int world, GoldenDpsUpdate.Hit drain, String sender, boolean together)
+	{
+		if (drain == null || drain.miss || drain.amount != 0 || drain.npcIndex < 0)
+		{
+			return;
+		}
+		NPC npc = npcInScene(world, drain);
+		if (npc == null || npc.getWorldLocation() == null)
+		{
+			return;
+		}
+		String name = Names.clean(npc.getName());
+		String key = TargetMatcher.key(world, drain.npcIndex);
+		if ((!together && !bosses.isBoss(npc.getId(), name)) || !key.equals(partyTargetKey(world, drain, npc, sender)))
+		{
+			return;
+		}
+		defence.spellDrain(client.getTickCount(), key, npc.getId(), name, BossHealth.barBaseHp(client, npc), sender,
+			drain.source);
+	}
+
 	/** The name in the update, or the member's party display name when the update has none. */
 	private String senderName(GoldenDpsUpdate update)
 	{
-		String name = Names.clean(update.name);
+		String name = fromParty(update.name, MAX_NAME_LENGTH);
 		if (name != null)
 		{
 			return name;
 		}
 		PartyMember member = partyService.getMemberById(update.getMemberId());
-		return member == null ? null : Names.clean(member.getDisplayName());
+		return member == null ? null : fromParty(member.getDisplayName(), MAX_NAME_LENGTH);
+	}
+
+	/**
+	 * Text from another client, cleaned; null when it is missing or longer than such a name can be. The overlay
+	 * fits names in by cutting them a letter at a time, so a huge name would freeze it.
+	 */
+	static String fromParty(String text, int maxLength)
+	{
+		String clean = Names.clean(text);
+		return clean == null || clean.length() > maxLength ? null : clean;
 	}
 
 	/** The NPC in your scene that a party member hit, or null when you cannot see it. */
@@ -178,10 +252,12 @@ class PartyUpdates
 		return npc != null && npc.getId() == hit.npcId ? npc : null;
 	}
 
-	/** Your key for the NPC when it is the same one you see, otherwise a key of its own. */
-	private String partyTargetKey(int world, GoldenDpsUpdate.Hit hit, String sender)
+	/**
+	 * Your key for the NPC when it is the same one you see, otherwise a key of its own.
+	 * @param npc the NPC in your scene, or null
+	 */
+	private String partyTargetKey(int world, GoldenDpsUpdate.Hit hit, NPC npc, String sender)
 	{
-		NPC npc = npcInScene(world, hit);
 		WorldPoint pos = npc == null ? null : npc.getWorldLocation();
 		if (pos != null)
 		{

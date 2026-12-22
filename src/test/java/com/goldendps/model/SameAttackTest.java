@@ -82,4 +82,21 @@ public class SameAttackTest
 		assertTrue(AttackSource.isThrall("Skeletal thrall"));
 		assertFalse(AttackSource.isThrall("Scythe of vitur"));
 	}
+
+	@Test
+	public void aThrallBetweenScytheSplatsDoesNotSplitTheSwing()
+	{
+		SameAttack attacks = new SameAttack();
+		PlayerStats stats = new PlayerStats();
+		String key = "301:5";
+		String weapon = "Scythe of vitur";
+		String thrall = AttackSource.GHOSTLY_THRALL;
+		stats.addHit(key, 0, true, weapon, attacks.belongsToLastAttack(5, key, weapon));
+		stats.addHit(key, 3, false, thrall, attacks.belongsToLastAttack(5, key, thrall));
+		stats.addHit(key, 20, false, weapon, attacks.belongsToLastAttack(5, key, weapon));
+		TargetDamage total = stats.byTarget.get(key);
+		assertEquals(23, total.damage);
+		assertEquals(1, total.hits);
+		assertEquals(0, total.misses);
+	}
 }

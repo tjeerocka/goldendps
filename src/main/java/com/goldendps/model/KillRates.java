@@ -87,7 +87,8 @@ public final class KillRates
 		{
 			if (!t.boss && t.engaged && t.killCount() > 0 && t.name != null && t.firstMs > 0)
 			{
-				add(rates, t.name, Kind.MONSTER, t.firstMs, t.killCount(), t.kills > 0 ? t.killTimeMs : t.lastKillTimeMs());
+				long killTimeMs = t.kills > 0 ? t.killTimeMs : t.lastKillTimeMs();
+				add(rates, t.name, Kind.MONSTER, t.firstMs, t.killCount(), killTimeMs);
 			}
 		}
 	}

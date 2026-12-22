@@ -1,20 +1,17 @@
 package com.goldendps.model;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 import java.util.Map;
-import java.util.StringJoiner;
 
 /**
  * The defence (and magic level) of monsters after special attacks that lower it (yours and your party's),
- * with the rules of the OSRS Wiki. Drained stats come back 1 level a minute; some bosses have a lowest defence;
- * raids scale the stats first. Not yet: monsters that restore faster.
+ * with the rules of the OSRS Wiki. Drained stats come back at each monster's own rate (npc_recovery.tsv); some
+ * bosses have a lowest defence; raids scale the stats first.
  */
 public class DefenceDrains
 {
@@ -58,196 +55,12 @@ public class DefenceDrains
 		}
 	}
 
-	/** One level of a monster: specs lower it, and it comes back 1 level a minute from the first drain. */
-	static final class Level
-	{
-		final int base;
-		/** Some bosses cannot go lower than this. */
-		final int floor;
-		int current;
-		/** The tick the next level comes back is counted from; -1 while it is not lowered. */
-		int restoreTick = -1;
-
-		Level(int base, int floor)
-		{
-			this.base = base;
-			this.floor = floor;
-			current = base;
-		}
-
-		/** Lowers it by up to the amount, not below the floor; returns how much it went down. */
-		int lower(int tick, int amount)
-		{
-			int drop = Math.max(0, Math.min(amount, current - floor));
-			current -= drop;
-			if (drop > 0 && restoreTick < 0)
-			{
-				restoreTick = tick;
-			}
-			return drop;
-		}
-
-		void restore(int tick)
-		{
-			while (restoreTick >= 0 && tick - restoreTick >= RESTORE_TICKS)
-			{
-				current++;
-				restoreTick = current < base ? restoreTick + RESTORE_TICKS : -1;
-			}
-		}
-	}
-
-	/** The defence and magic of one monster, and the levels specs lower after the defence. */
-	public static final class Target
-	{
-		public final String name;
-		public final int base;
-		public final int magicBase;
-		public final int magicBonusBase;
-		private final boolean demon;
-		private final boolean tekton;
-		private final Level defence;
-		private final Level magic;
-		/** Not shown: only the Bandos godsword and Barrelchest anchor lower them, before the magic level. */
-		private final Level attack;
-		private final Level strength;
-		private final Level ranged;
-		/** Bonuses do not come back over time like levels do. */
-		private int magicBonusCurrent;
-		private final List<Drain> drains = new ArrayList<>();
-
-		Target(NpcStats.Npc npc)
-		{
-			name = npc.name;
-			base = npc.defence;
-			magicBase = npc.magicLevel;
-			demon = npc.is("demon");
-			tekton = npc.hasRule("tekton");
-			defence = new Level(npc.defence, npc.defenceFloor());
-			magic = new Level(npc.magicLevel, 0);
-			attack = new Level(npc.attackLevel, 0);
-			strength = new Level(npc.strengthLevel, 0);
-			ranged = new Level(npc.rangedLevel, 0);
-			magicBonusBase = npc.magic;
-			magicBonusCurrent = npc.magic;
-		}
-
-		public int getCurrent()
-		{
-			return defence.current;
-		}
-
-		/** The magic level blocks spells, so a lower one helps your magic hit chance. */
-		public int getMagicCurrent()
-		{
-			return magic.current;
-		}
-
-		public int getMagicBonusCurrent()
-		{
-			return magicBonusCurrent;
-		}
-
-		public boolean isMagicLowered()
-		{
-			return magic.current < magicBase || magicBonusCurrent < magicBonusBase;
-		}
-
-		private List<Level> levels()
-		{
-			return Arrays.asList(defence, magic, attack, strength, ranged);
-		}
-
-		/**
-		 * The Bandos godsword takes its damage off the defence; when a level reaches 0, the rest goes on to
-		 * strength, attack, magic and ranged (the OSRS Wiki DPS calculator's order). A floor stops it.
-		 * @return how much the defence went down
-		 */
-		private int bandosGodsword(int tick, int damage)
-		{
-			int left = damage;
-			int defenceDrop = 0;
-			for (Level level : Arrays.asList(defence, strength, attack, magic, ranged))
-			{
-				int start = level.current;
-				int drop = level.lower(tick, left);
-				defenceDrop = level == defence ? drop : defenceDrop;
-				left -= start;
-				if (level.current > 0 || left <= 0)
-				{
-					break;
-				}
-			}
-			return defenceDrop;
-		}
-
-		/**
-		 * The Barrelchest anchor lowers one level: the first of defence, attack, ranged and magic that is above 1
-		 * (Mod Ash on the OSRS Wiki).
-		 * @return how much the defence went down
-		 */
-		private int anchor(int tick, int amount)
-		{
-			for (Level level : Arrays.asList(defence, attack, ranged, magic))
-			{
-				if (level.current > 1)
-				{
-					int drop = level.lower(tick, amount);
-					return level == defence ? drop : 0;
-				}
-			}
-			return 0;
-		}
-
-		/**
-		 * The magic defence as a magic level, so it reads like the defence: the game blocks spells with
-		 * (magic level + 9) x (magic defence bonus + 64), so a lowered bonus (Eye of ayak) counts as the magic
-		 * level that blocks as well with the full bonus.
-		 */
-		public int magicDefenceLevel()
-		{
-			int fullBonus = magicBonusBase + 64;
-			if (fullBonus <= 0)
-			{
-				return magic.current;
-			}
-			return Math.max(0, (magic.current + 9) * (magicBonusCurrent + 64) / fullBonus - 9);
-		}
-
-		public List<Drain> getDrains()
-		{
-			return Collections.unmodifiableList(drains);
-		}
-
-		/** "DWH x2 -126, BGS -34, Seercull -30 magic defence": the drains per weapon and stat, in the order they first hit. */
-		public String summary()
-		{
-			Map<String, int[]> perWeapon = new LinkedHashMap<>();
-			for (Drain d : drains)
-			{
-				int[] countAndTotal = perWeapon.computeIfAbsent(shortName(d.weapon) + "|" + d.stat.suffix,
-					k -> new int[2]);
-				countAndTotal[0]++;
-				countAndTotal[1] += d.amount;
-			}
-			StringJoiner out = new StringJoiner(", ");
-			perWeapon.forEach((weaponAndSuffix, countAndTotal) ->
-			{
-				String[] parts = weaponAndSuffix.split("\\|", -1);
-				out.add(parts[0] + (countAndTotal[0] > 1 ? " x" + countAndTotal[0] : "") + " -" + countAndTotal[1]
-					+ parts[1]);
-			});
-			return out.toString();
-		}
-	}
-
 	private static final String SPEC = " (spec)";
-	/** One minute. */
-	static final int RESTORE_TICKS = 100;
-
 	private final NpcStats stats;
 	private final RaidScaling raid;
-	private final Map<String, Target> byKey = new HashMap<>();
+	private final Map<String, NpcStats.Npc> enraged = new HashMap<>();
+	private final Set<String> hammerUsed = new HashSet<>();
+	private final Map<String, DrainedNpc> byKey = new HashMap<>();
 	/**
 	 * Target key to the tick it walked out of view. Kept only a minute: after that the same key may be another
 	 * NPC (a new instance, for example).
@@ -264,32 +77,52 @@ public class DefenceDrains
 	/**
 	 * A hit by you or a party member.
 	 * @param source weapon or spell, "Dragon warhammer (spec)" for a spec
+	 * @param baseHp the full HP on the boss health bar when it shows this NPC, else 0
 	 */
 	public void hit(int tick, String targetKey, int npcId, String npcName, String player, String source, int damage,
-		boolean miss)
+		boolean miss, int baseHp)
 	{
 		if (source == null || !source.endsWith(SPEC))
 		{
 			return;
 		}
-		Target t = byKey.get(targetKey);
+		DrainedNpc t = target(targetKey, npcId, npcName, baseHp);
 		if (t == null)
 		{
-			NpcStats.Npc npc = raid.apply(stats.get(npcId, npcName));
-			if (npc == null)
-			{
-				return;
-			}
-			t = new Target(npc);
+			return;
 		}
 		String weapon = source.substring(0, source.length() - SPEC.length());
 		String w = weapon.toLowerCase(Locale.ROOT);
+		if (t.tekton && isHammerOrMaul(weapon))
+		{
+			hammerUsed.add(targetKey);
+		}
 		int dealt = miss ? 0 : damage;
 		int magicBefore = t.magic.current;
 		int defenceDrain;
 		if (w.startsWith("bandos godsword"))
 		{
-			defenceDrain = t.bandosGodsword(tick, dealt);
+			// Tekton loses ten Defence on a miss. Corp halves the splat after the drain.
+			if (miss && t.tekton)
+			{
+				defenceDrain = t.defence.lower(tick, 10);
+			}
+			else
+			{
+				defenceDrain = t.bandosGodsword(tick, "Corporeal Beast".equals(t.name) ? dealt * 2 : dealt);
+			}
+		}
+		else if (w.startsWith("darklight") || w.startsWith("arclight") || w.startsWith("emberlight"))
+		{
+			// Attack and Strength matter when a later BGS hit reaches Magic.
+			int percent = t.demon ? (w.startsWith("emberlight") ? 15 : 10) : 5;
+			defenceDrain = 0;
+			if (!miss)
+			{
+				t.attack.lower(tick, t.attack.base * percent / 100 + 1);
+				t.strength.lower(tick, t.strength.base * percent / 100 + 1);
+				defenceDrain = t.defence.lower(tick, t.base * percent / 100 + 1);
+			}
 		}
 		else if (w.startsWith("barrelchest anchor"))
 		{
@@ -302,7 +135,7 @@ public class DefenceDrains
 			t.magic.lower(tick, magicDrain(weapon, t, dealt));
 		}
 		int magicDrain = magicBefore - t.magic.current;
-		int magicBonusDrain = Math.min(t.magicBonusCurrent, magicBonusDrain(weapon, dealt));
+		int magicBonusDrain = Math.min(t.maxBonus - t.bonusReduction, magicBonusDrain(weapon, dealt));
 		if (defenceDrain > 0)
 		{
 			t.drains.add(new Drain(player, weapon, defenceDrain, Stat.DEFENCE));
@@ -313,12 +146,129 @@ public class DefenceDrains
 		}
 		if (magicBonusDrain > 0)
 		{
-			t.magicBonusCurrent -= magicBonusDrain;
+			t.bonusReduction += magicBonusDrain;
+			t.updateMagicBonus(t.magicBonusBase);
 			t.drains.add(new Drain(player, weapon, magicBonusDrain, Stat.MAGIC_BONUS));
 		}
 		if (!t.drains.isEmpty())
 		{
 			byKey.put(targetKey, t);
+		}
+	}
+
+	public NpcStats.Npc currentStats(String key, int npcId, String name, int baseHp)
+	{
+		NpcStats.Npc phase = enraged.get(key);
+		return phase != null ? phase : raid.apply(stats.get(npcId, name, baseHp));
+	}
+
+	/** Gives the monster its enraged stats, if it has them. The transition can play several animations. */
+	public void enrage(String key, int npcId)
+	{
+		NpcStats.Npc normal = stats.get(npcId, null);
+		NpcStats.Npc phase = normal == null ? null : raid.apply(normal.phase(NpcStats.Npc.ENRAGED));
+		if (phase == null || enraged.containsKey(key))
+		{
+			return;
+		}
+		enraged.put(key, phase);
+		DrainedNpc old = byKey.get(key);
+		if (phase.hasRule("drains-reset"))
+		{
+			byKey.remove(key);
+		}
+		else if (old != null)
+		{
+			DrainedNpc next = newTarget(phase);
+			next.defence.carryFrom(old.defence);
+			next.magic.carryFrom(old.magic);
+			next.attack.carryFrom(old.attack);
+			next.strength.carryFrom(old.strength);
+			next.ranged.carryFrom(old.ranged);
+			next.bonusReduction = old.bonusReduction;
+			next.updateMagicBonus(phase.magic);
+			next.drains.addAll(old.drains);
+			byKey.put(key, next);
+		}
+	}
+
+	private DrainedNpc target(String key, int npcId, String name, int baseHp)
+	{
+		DrainedNpc existing = byKey.get(key);
+		if (existing != null)
+		{
+			return existing;
+		}
+		NpcStats.Npc npc = currentStats(key, npcId, name, baseHp);
+		return npc == null || npc.hasRule("no-stat-drain") ? null : newTarget(npc);
+	}
+
+	private DrainedNpc newTarget(NpcStats.Npc npc)
+	{
+		return new DrainedNpc(npc, stats.recovery(npc.name));
+	}
+
+	/** Accept only known spell names, including when a party member reports the cast. */
+	public void spellDrain(int tick, String key, int npcId, String name, int baseHp, String player, String spell)
+	{
+		if (spell == null)
+		{
+			return;
+		}
+		int perThousand;
+		boolean shadow = false;
+		switch (spell)
+		{
+			case "Shadow Rush":
+			case "Shadow Burst":
+				shadow = true;
+				perThousand = 110;
+				break;
+			case "Shadow Blitz":
+			case "Shadow Barrage":
+				shadow = true;
+				perThousand = 165;
+				break;
+			case "Curse":
+				perThousand = 50;
+				break;
+			case "Curse (tome)":
+				perThousand = 75;
+				break;
+			case "Vulnerability":
+				perThousand = 100;
+				break;
+			case "Vulnerability (tome)":
+				perThousand = 150;
+				break;
+			default:
+				return;
+		}
+		DrainedNpc t = target(key, npcId, name, baseHp);
+		if (t == null)
+		{
+			return;
+		}
+		int drop;
+		if (shadow)
+		{
+			t.attack.shadow(tick, perThousand);
+			t.strength.shadow(tick, perThousand);
+			drop = t.defence.shadow(tick, perThousand);
+		}
+		else
+		{
+			if (t.defence.current != t.base)
+			{
+				return;
+			}
+			// The Wiki calculator rounds remaining Defence down for Vulnerability.
+			drop = t.defence.lower(tick, t.base - t.base * (1000 - perThousand) / 1000);
+		}
+		if (drop > 0)
+		{
+			t.drains.add(new Drain(player, spell.replace(" (tome)", ""), drop, Stat.DEFENCE));
+			byKey.put(key, t);
 		}
 	}
 
@@ -329,7 +279,7 @@ public class DefenceDrains
 	}
 
 	/** How much Magic level this special attack takes away. */
-	static int magicDrain(String weapon, Target t, int damage)
+	static int magicDrain(String weapon, DrainedNpc t, int damage)
 	{
 		String w = weapon.toLowerCase(Locale.ROOT);
 		if (w.startsWith("seercull"))
@@ -339,32 +289,33 @@ public class DefenceDrains
 		}
 		if (w.startsWith("accursed sceptre") && damage > 0)
 		{
-			// does not stack: at most 15% below the base in total
-			return t.magic.current - (t.magicBase - t.magicBase * 15 / 100);
+			// The Wiki calculator rounds the remaining 85% down.
+			return t.magic.current - t.magicBase * 17 / 20;
 		}
 		return 0;
 	}
 
-	/** The first Dragon warhammer spec on Tekton always hits (OSRS Wiki, Dragon warhammer). */
-	public static boolean warhammerSpecSurelyHits(NpcStats.Npc npc, String weapon, Target lowered)
+	/** The first Dragon warhammer or Elder maul special on Tekton always lands. */
+	public boolean tektonSpecSurelyHits(NpcStats.Npc npc, String weapon, String key)
 	{
-		return npc.hasRule("tekton") && isWarhammer(weapon)
-			&& (lowered == null || lowered.drains.stream().noneMatch(d -> isWarhammer(d.weapon)));
+		return npc.hasRule("tekton") && isHammerOrMaul(weapon)
+			&& !hammerUsed.contains(key);
 	}
 
-	private static boolean isWarhammer(String weapon)
+	private static boolean isHammerOrMaul(String weapon)
 	{
-		return weapon != null && weapon.toLowerCase(Locale.ROOT).startsWith("dragon warhammer");
+		String name = weapon == null ? "" : weapon.toLowerCase(Locale.ROOT);
+		return name.startsWith("dragon warhammer") || name.startsWith("elder maul");
 	}
 
 	/** How much defence this special attack takes away. */
-	static int drain(String weapon, Target t, int damage, boolean miss)
+	static int drain(String weapon, DrainedNpc t, int damage, boolean miss)
 	{
 		String w = weapon.toLowerCase(Locale.ROOT);
 		if (miss)
 		{
-			// a Dragon warhammer spec that misses Tekton still takes 5% (OSRS Wiki, Dragon warhammer)
-			return t.tekton && isWarhammer(weapon) ? t.defence.current * 5 / 100 : 0;
+			// A missed hammer or maul special still takes 5% on Tekton.
+			return t.tekton && isHammerOrMaul(weapon) ? t.defence.current * 5 / 100 : 0;
 		}
 		if (w.startsWith("dragon warhammer"))
 		{
@@ -379,18 +330,10 @@ public class DefenceDrains
 		{
 			return t.defence.current * 35 / 100;
 		}
-		if (w.startsWith("arclight"))
-		{
-			return t.base * (t.demon ? 10 : 5) / 100 + 1;
-		}
-		if (w.startsWith("emberlight"))
-		{
-			return t.base * (t.demon ? 15 : 5) / 100 + 1;
-		}
 		if (w.startsWith("accursed sceptre"))
 		{
-			// does not stack: at most 15% below the base in total
-			return t.defence.current - (t.base - t.base * 15 / 100);
+			// The Wiki calculator rounds the remaining 85% down.
+			return t.defence.current - t.base * 17 / 20;
 		}
 		if (w.startsWith("bone dagger") || w.startsWith("dorgeshuun crossbow"))
 		{
@@ -420,38 +363,97 @@ public class DefenceDrains
 		return weapon;
 	}
 
+	/** Bloat stomps, Sotetseg mazes and Vasa's crystals restore Defence without undoing unrelated drains. */
+	public void restoreDefence(String key)
+	{
+		DrainedNpc t = byKey.get(key);
+		if (t != null)
+		{
+			t.defence.current = t.base;
+			t.defence.restoreTick = -1;
+			t.drains.removeIf(d -> d.stat == Stat.DEFENCE);
+		}
+	}
+
+	public void sotetsegMaze()
+	{
+		byKey.forEach((key, target) ->
+		{
+			if ("Sotetseg".equals(target.name))
+			{
+				restoreDefence(key);
+			}
+		});
+	}
+
+	public void zulrahDive(String key, int tick, boolean diving)
+	{
+		DrainedNpc t = byKey.get(key);
+		if (t != null && "Zulrah".equals(t.name))
+		{
+			t.diveTick = diving ? tick : -1;
+		}
+	}
+
 	/** The lowered defence of this NPC, or null when no special attack lowered it. */
-	public Target get(String targetKey)
+	public DrainedNpc get(String targetKey)
 	{
 		return byKey.get(targetKey);
 	}
 
 	/**
-	 * Every minute (100 ticks) a drained stat comes back 1 level; a monster with all stats back is forgotten.
+	 * Recover drained levels at the monster's rate and forget fully restored targets.
 	 * Call each game tick.
 	 */
 	public void restore(int tick)
 	{
-		for (Iterator<Map.Entry<String, Target>> it = byKey.entrySet().iterator(); it.hasNext(); )
+		for (Iterator<Map.Entry<String, DrainedNpc>> it = byKey.entrySet().iterator(); it.hasNext(); )
 		{
-			Map.Entry<String, Target> entry = it.next();
-			Target t = entry.getValue();
-			t.levels().forEach(level -> level.restore(tick));
+			Map.Entry<String, DrainedNpc> entry = it.next();
+			DrainedNpc t = entry.getValue();
+			// Pause recovery underwater. Limit the pause if the emerge animation was missed.
+			if (t.diveTick >= 0 && tick - t.diveTick < 10)
+			{
+				for (DrainedNpc.Level level : t.levels())
+				{
+					if (level.restoreTick >= 0)
+					{
+						level.restoreTick++;
+					}
+				}
+			}
+			else
+			{
+				t.levels().forEach(level -> level.restore(tick));
+			}
 			boolean restored = t.levels().stream().allMatch(level -> level.current >= level.base)
-				&& t.magicBonusCurrent >= t.magicBonusBase;
-			Integer gone = outOfView.get(entry.getKey());
-			if (restored || gone != null && tick - gone > KEEP_OUT_OF_VIEW_TICKS)
+				&& t.bonusReduction == 0;
+			if (restored)
 			{
 				it.remove();
-				outOfView.remove(entry.getKey());
+				if (!enraged.containsKey(entry.getKey()) && !hammerUsed.contains(entry.getKey()))
+				{
+					outOfView.remove(entry.getKey());
+				}
 			}
 		}
+		outOfView.entrySet().removeIf(entry ->
+		{
+			if (tick - entry.getValue() <= KEEP_OUT_OF_VIEW_TICKS)
+			{
+				return false;
+			}
+			hammerUsed.remove(entry.getKey());
+			enraged.remove(entry.getKey());
+			byKey.remove(entry.getKey());
+			return true;
+		});
 	}
 
 	/** The NPC walked out of view, alive: it keeps its drains for a while, as it may come back. */
 	public void outOfView(int tick, String targetKey)
 	{
-		if (byKey.containsKey(targetKey))
+		if (byKey.containsKey(targetKey) || enraged.containsKey(targetKey) || hammerUsed.contains(targetKey))
 		{
 			outOfView.put(targetKey, tick);
 		}
@@ -466,18 +468,22 @@ public class DefenceDrains
 	/** The NPC died or is gone. */
 	public void remove(String targetKey)
 	{
+		hammerUsed.remove(targetKey);
+		enraged.remove(targetKey);
 		byKey.remove(targetKey);
 		outOfView.remove(targetKey);
 	}
 
 	public void clear()
 	{
+		hammerUsed.clear();
+		enraged.clear();
 		byKey.clear();
 		outOfView.clear();
 	}
 
 	/** Every NPC with lowered defence, by target key. */
-	public Map<String, Target> all()
+	public Map<String, DrainedNpc> all()
 	{
 		return Collections.unmodifiableMap(byKey);
 	}

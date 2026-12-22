@@ -27,7 +27,7 @@ public class RaidFightTest
 
 	private static void hit(FightTracker t, long ms, String key, String name, boolean boss, int amount)
 	{
-		t.playerHit(ms, "Me", PlayerKind.LOCAL, key, 1, name, boss, amount, false);
+		t.playerHit(ms, "Me", PlayerKind.LOCAL, key, 1, name, boss, amount, false, null, false);
 	}
 
 	@Test

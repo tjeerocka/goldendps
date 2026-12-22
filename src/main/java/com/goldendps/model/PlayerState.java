@@ -12,6 +12,9 @@ public class PlayerState
 	public int weaponId;
 	/** null when you hold no weapon. */
 	public String weaponName;
+	public boolean twoHanded;
+	public int ammoId;
+	public int quiverAmmoId;
 	/** The selected style in the combat tab (0-3, 4 for autocast). */
 	public int styleSlot;
 	/** Boosted levels. */

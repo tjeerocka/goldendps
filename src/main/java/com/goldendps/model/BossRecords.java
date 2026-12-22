@@ -44,12 +44,6 @@ public class BossRecords
 		/** Records of party kills; false = solo (records saved before the split were solo kills). */
 		public boolean party;
 
-		/** "Vorkath (solo)" or "Vorkath (party)". */
-		public String label()
-		{
-			return boss + (party ? " (party)" : " (solo)");
-		}
-
 		Record copy()
 		{
 			Record c = new Record();
@@ -86,9 +80,45 @@ public class BossRecords
 		}
 	}
 
+	private static Record combine(Record recent, Record old)
+	{
+		recent.kills += old.kills;
+		recent.bestDps = Math.max(recent.bestDps, old.bestDps);
+		recent.mostDamage = Math.max(recent.mostDamage, old.mostDamage);
+		if (recent.lastDps <= 0)
+		{
+			recent.lastDps = old.lastDps;
+		}
+		if (old.fastestMs > 0 && (recent.fastestMs == 0 || old.fastestMs < recent.fastestMs))
+		{
+			recent.fastestMs = old.fastestMs;
+		}
+		return recent;
+	}
+
+	public void mergeEarlier(BossRecords earlier)
+	{
+		earlier.byBoss.forEach((key, old) -> byBoss.merge(key, old, BossRecords::combine));
+	}
+
+	public void includePriorRecords(Compare c)
+	{
+		if (c == null)
+		{
+			return;
+		}
+		Record old = get(c.kill.boss, c.kill.party);
+		if (old != null)
+		{
+			c.before = c.before == null ? old.copy() : combine(c.before, old);
+			c.newFastest &= old.fastestMs <= 0 || c.kill.timeMs < old.fastestMs;
+			c.newBestDps &= c.kill.myDps > old.bestDps;
+			c.newMostDamage &= c.kill.myDamage > old.mostDamage;
+		}
+	}
+
 	public Map<String, Record> byBoss = new LinkedHashMap<>();
 
-	/** The boss kill in this fight, or null (no boss killed). */
 	/** A boss on a fixed timer: the Gemstone Crab moves on after 10 minutes whatever you do. */
 	private static final String TIMED_BOSS = "Gemstone Crab";
 
@@ -98,6 +128,7 @@ public class BossRecords
 		return TIMED_BOSS.equals(boss);
 	}
 
+	/** The boss kill in this fight, or null (no boss killed). */
 	public static Kill kill(Fight f)
 	{
 		// a whole raid is no boss kill (its bosses have their own fights)
@@ -205,12 +236,44 @@ public class BossRecords
 		return c;
 	}
 
+	/** Late party damage can move the latest kill out of the solo records. */
+	public Compare reclassify(Compare c, Kill updated)
+	{
+		Record current = get(c.kill.boss, false);
+		if (c.kill.party || !updated.party || current == null || current.lastMs != c.kill.whenMs)
+		{
+			return c;
+		}
+		if (c.before == null)
+		{
+			remove(c.kill.boss, false);
+		}
+		else
+		{
+			byBoss.put(key(c.kill.boss, false), c.before.copy());
+		}
+		updated.fightId = c.kill.fightId;
+		return add(updated);
+	}
+
 	/** The game told the real time of a kill that is already added: its fastest time is worked out again. */
-	public void retime(Compare c, long timeMs)
+	public void retime(Compare c, long timeMs, double dps)
 	{
 		Record r = byBoss.get(key(c.kill.boss, c.kill.party));
 		c.kill.timeMs = timeMs;
-		if (r == null || isTimed(c.kill.boss))
+		if (r == null || r.lastMs != c.kill.whenMs)
+		{
+			return;
+		}
+		if (dps > 0)
+		{
+			double previous = c.before == null ? 0 : c.before.bestDps;
+			c.kill.myDps = dps;
+			c.newBestDps = dps > previous;
+			r.bestDps = Math.max(previous, dps);
+			r.lastDps = dps;
+		}
+		if (isTimed(c.kill.boss))
 		{
 			return;
 		}

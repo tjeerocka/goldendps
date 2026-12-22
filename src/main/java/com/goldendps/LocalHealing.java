@@ -28,7 +28,8 @@ class LocalHealing
 	private static final int WEAPON_SLOT = 3;
 	/** A food click is confirmed when the item leaves the inventory within this many ticks. */
 	private static final int EAT_CONFIRM_TICKS = 3;
-	private static final int[] SANGUINESTI_HEAL = {SpotanimID.SANGUINESTI_STAFF_HEAL, SpotanimID.SANGUINESTI_STAFF_HEAL_JUSTICIAR};
+	private static final int[] SANGUINESTI_HEAL = {SpotanimID.SANGUINESTI_STAFF_HEAL,
+		SpotanimID.SANGUINESTI_STAFF_HEAL_JUSTICIAR};
 	private static final int[] BLOOD_SPELL_IMPACT = {SpotanimID.BLOOD_RUSH_IMPACT, SpotanimID.BLOOD_BLITZ_IMPACT,
 		SpotanimID.SPELL_BLOOD_BURST_IMPACT, SpotanimID.SPELL_BLOOD_BARRAGE_IMPACT};
 
@@ -126,16 +127,23 @@ class LocalHealing
 		lastInventory = null;
 	}
 
-	/** Weapon name, or null when unarmed. */
-	String weaponName()
+	/** Weapon item id, or -1 when unarmed. */
+	int weaponId()
 	{
 		ItemContainer worn = client.getItemContainer(InventoryID.WORN);
 		if (worn == null)
 		{
-			return null;
+			return -1;
 		}
 		Item[] items = worn.getItems();
-		return items.length > WEAPON_SLOT && items[WEAPON_SLOT].getId() > 0 ? itemName(items[WEAPON_SLOT].getId()) : null;
+		return items.length > WEAPON_SLOT && items[WEAPON_SLOT].getId() > 0 ? items[WEAPON_SLOT].getId() : -1;
+	}
+
+	/** Weapon name, or null when unarmed. */
+	String weaponName()
+	{
+		int id = weaponId();
+		return id > 0 ? itemName(id) : null;
 	}
 
 	private String itemName(int itemId)

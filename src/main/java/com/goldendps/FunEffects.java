@@ -10,7 +10,7 @@ import java.util.Random;
 /**
  * The fun extras for group fights: a crown over the MVP, a burger over the top healer of the
  * whole fight (or raid), fries over the top healer on the current boss, and lines from both.
- * Updated on the client thread, read by the overlays.
+ * Client thread only. FunHeadLabels publishes the visible labels for the overlay.
  */
 class FunEffects
 {

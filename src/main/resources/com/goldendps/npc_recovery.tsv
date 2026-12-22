@@ -1,0 +1,50 @@
+# How fast monsters get drained levels back, measured on the OSRS Wiki (User:Orion/Regen). The Nightmare from
+# her own wiki page (20 levels a minute); Phosani's Nightmare is taken to be the same. Every monster not listed
+# gets one level back every 100 ticks (a minute), like a player.
+# name	ticks per level	ticks until the first level, when different
+Aberrant spectre	5
+Akkha	20
+Abyssal portal	45
+Banshee	5
+Black demon	20
+Black dragon	20
+Blue dragon	20
+Bronze dragon	20
+Brutal black dragon	20
+Brutal blue dragon	20
+Brutal red dragon	20
+Cave bug	5
+Cave crawler	5
+Cerberus	20
+Commander Zilyana	10
+Dagannoth	20
+Deviant spectre	5
+Gargoyle	5
+General Graardor	10
+Ghost	50
+Greater demon	20
+Greater Nechryael	5
+Green dragon	20
+Hellhound	50
+Iron dragon	20
+Kurask	5
+Lesser demon	20
+Mountain troll	50
+Muttadile	15
+Nechryael	5
+Nex	50
+Pestilent Bloat	5
+Phosani's Nightmare	5
+Red dragon	20
+Shade	50
+Skeletal Mystic	25
+Skeletal Wyvern	10
+Steel dragon	20
+Tekton	15
+The Nightmare	5
+Twisted Banshee	5
+Vasa Nistirio	10
+Vespula	10
+# awake every 5 ticks, but the 100-tick timer of his sleep runs out first
+Vorkath	5	100
+Zulrah	5

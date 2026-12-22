@@ -1,6 +1,6 @@
 package com.goldendps.model;
 
-/** Text from the game chat and from names, which can hold color and line tags. */
+/** Text from the game chat and from names, which can hold color and line tags and non-breaking spaces. */
 public final class ChatText
 {
 	private ChatText()
@@ -11,5 +11,11 @@ public final class ChatText
 	public static String withoutTags(String text)
 	{
 		return text.replaceAll("<[^>]*>", "");
+	}
+
+	/** The game writes some spaces in names and menus as non-breaking spaces. */
+	public static String plainSpaces(String text)
+	{
+		return text.replace('\u00A0', ' ');
 	}
 }

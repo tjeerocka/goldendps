@@ -1,7 +1,10 @@
 package com.goldendps.model;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonIOException;
 import com.google.gson.JsonParseException;
+import com.google.gson.stream.MalformedJsonException;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
@@ -9,6 +12,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.runelite.client.util.Filepath;
 
 /** Fight history, personal bests and monster stats as JSON, one file of each per account. */
@@ -93,28 +97,115 @@ public class HistoryStore
 	/** Saved personal bests, or null when there are none or the file is broken. */
 	public BossRecords loadRecords(long accountHash) throws IOException
 	{
-		BossRecords data = read(recordsFile(accountHash), BossRecords.class);
-		if (data == null || data.byBoss == null)
+		Filepath file = recordsFile(accountHash);
+		BossRecords data = read(file, BossRecords.class);
+		if (data == null)
 		{
 			return null;
 		}
-		data.byBoss.values().removeIf(x -> x == null || x.boss == null);
+		if (data.byBoss == null)
+		{
+			file.moveTo(backup(file));
+			return null;
+		}
+		if (data.byBoss.values().removeIf(x -> x == null || x.boss == null))
+		{
+			repair(file, data);
+		}
 		return data;
 	}
 
 	/** Saved monster stats; empty when there are none yet or the file is broken. */
 	public MonsterStats loadMonsters(long accountHash) throws IOException
 	{
-		MonsterStats data = read(monstersFile(accountHash), MonsterStats.class);
-		if (data == null || data.byName == null)
+		Filepath file = monstersFile(accountHash);
+		MonsterStats data = read(file, MonsterStats.class);
+		if (data == null)
 		{
 			return new MonsterStats();
 		}
-		data.byName.values().removeIf(m -> m == null || m.name == null || m.attacks == null || m.weapons == null);
+		if (data.byName == null)
+		{
+			file.moveTo(backup(file));
+			return new MonsterStats();
+		}
+		if (data.byName.values().removeIf(m -> m == null || m.name == null || m.kills <= 0 || m.attacks == null
+			|| invalidDamage(m.weapons)))
+		{
+			repair(file, data);
+		}
 		return data;
 	}
 
-	/** The file as {@code type}, or null when it is missing or broken. */
+	/** Saved fights, newest first; empty when there are none yet or the file is broken. */
+	public List<Fight> load(long accountHash) throws IOException
+	{
+		Filepath file = fileFor(accountHash);
+		SaveFile data = read(file, SaveFile.class);
+		List<Fight> out = new ArrayList<>();
+		if (data == null)
+		{
+			return out;
+		}
+		if (data.fights != null)
+		{
+			for (Fight f : data.fights)
+			{
+				if (validFight(f))
+				{
+					out.add(f);
+				}
+			}
+		}
+		if (data.fights == null || out.size() != data.fights.size())
+		{
+			data.fights = out;
+			repair(file, data);
+		}
+		return out;
+	}
+
+	private static boolean validFight(Fight f)
+	{
+		if (f == null || f.id == null || f.players == null || f.targets == null || f.targets.containsValue(null)
+			|| f.pauses == null || f.pauses.stream().anyMatch(p -> p == null || p.length < 2))
+		{
+			return false;
+		}
+		for (PlayerStats player : f.players.values())
+		{
+			if (player == null || player.name == null || player.kind == null || invalidDamage(player.byTarget)
+				|| invalidDamage(player.estByTarget)
+				|| (player.bySource != null && player.bySource.values().stream().anyMatch(HistoryStore::invalidDamage)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean invalidDamage(Map<String, TargetDamage> damage)
+	{
+		return damage == null || damage.containsValue(null);
+	}
+
+	/** Keep the original until the backup and the atomic replacement have both succeeded. */
+	private void repair(Filepath file, Object data) throws IOException
+	{
+		file.copyTo(backup(file));
+		write(file, data);
+	}
+
+	private Filepath backup(Filepath file)
+	{
+		String name = file.getFileName().replaceFirst("\\.json$", "");
+		return dir.joinSegment(name + ".broken-" + System.currentTimeMillis() + ".json");
+	}
+
+	/**
+	 * The file as {@code type}, or null when it is missing or broken. A broken file is kept aside (as
+	 * "name.broken-time.json"), so the next save does not overwrite what could still be rescued by hand.
+	 */
 	private <T> T read(Filepath file, Class<T> type) throws IOException
 	{
 		if (!file.exists())
@@ -123,44 +214,28 @@ public class HistoryStore
 		}
 		try (Reader r = file.openBufferedReader())
 		{
-			return gson.fromJson(r, type);
+			T data = gson.fromJson(r, type);
+			if (data == null)
+			{
+				throw new JsonParseException("Empty save file");
+			}
+			return data;
+		}
+		catch (JsonIOException e)
+		{
+			throw new IOException("Could not read " + file.getFileName(), e);
 		}
 		catch (JsonParseException e)
 		{
+			// Gson can wrap a failed disk read in JsonSyntaxException. Keep the original for retry.
+			Throwable cause = e.getCause();
+			if (cause instanceof IOException && !(cause instanceof MalformedJsonException)
+				&& !(cause instanceof EOFException))
+			{
+				throw new IOException("Could not read " + file.getFileName(), e);
+			}
+			file.moveTo(backup(file));
 			return null;
-		}
-	}
-
-	/** Saved fights, newest first. A broken file is kept aside and an empty list returned. */
-	public List<Fight> load(long accountHash) throws IOException
-	{
-		Filepath file = fileFor(accountHash);
-		if (!file.exists())
-		{
-			return new ArrayList<>();
-		}
-		try (Reader r = file.openBufferedReader())
-		{
-			SaveFile data = gson.fromJson(r, SaveFile.class);
-			if (data == null || data.fights == null)
-			{
-				return new ArrayList<>();
-			}
-			List<Fight> out = new ArrayList<>();
-			for (Fight f : data.fights)
-			{
-				if (f != null && f.id != null && f.players != null && f.targets != null)
-				{
-					out.add(f);
-				}
-			}
-			return out;
-		}
-		catch (JsonParseException e)
-		{
-			file.moveTo(dir.joinSegment(accountHash + ".broken-" + System.currentTimeMillis() + ".json"),
-				StandardCopyOption.REPLACE_EXISTING);
-			return new ArrayList<>();
 		}
 	}
 }

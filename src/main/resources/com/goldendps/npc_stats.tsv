@@ -1,5 +1,5 @@
 # Monster stats from the Old School RuneScape Wiki (CC BY-NC-SA 3.0). Made by tools/make_npc_stats.py
-# id	name	defence	magicLevel	magicAttack	defence bonuses: stab	slash	crush	magic	light	standard	heavy	attributes	weakness	rules	forName	attack	strength	ranged
+# id	name	defence	magicLevel	magicAttack	defence bonuses: stab	slash	crush	magic	light	standard	heavy	attributes	weakness	rules	forName	attack	strength	ranged	optional: hp	endDefence	awakened
 3477	A Doubt	85	1	0	0	0	0	0	0	0	0				1	72	58	1
 15165	A corpse	90	1	0	0	0	0	0	0	0	0		fire:50		1	90	90	1
 2	Aberrant spectre	90	105	0	20	20	20	0	15	-15	15	undead,spectral	air:50		1	1	1	1
@@ -168,15 +168,15 @@
 3183	Aviansie	175	1	0	0	0	0	0	-20	0	0	flying	air:45		0	1	1	143
 7288	Awakened Altar	1	1	0	0	0	0	0	0	0	0	demon			1	1	1	1
 11778	Ba-Ba	80	100	0	80	160	240	280	200	200	120			toa,defence-floor:60	1	150	160	0
-11781	Baboon	50	50	0	10	50	50	50	50	50	50				1	0	0	80
-11709	Baboon Brawler	12	40	20	900	900	900	-60	900	900	900				1	40	40	40
-11712	Baboon Brawler	20	60	25	900	900	900	-60	900	900	900				0	60	60	40
-11711	Baboon Mage	12	40	20	900	900	900	900	-50	-50	-50				1	40	40	40
-11714	Baboon Mage	20	60	25	900	900	900	900	-50	-50	-50				0	60	60	40
-11715	Baboon Shaman	20	60	25	900	900	900	900	-50	-50	-50				1	60	60	60
-11718	Baboon Thrall	12	40	20	0	0	0	0	0	0	0				1	40	40	40
-11710	Baboon Thrower	12	40	20	-50	-50	-50	900	900	900	900				1	40	40	40
-11713	Baboon Thrower	20	60	25	-50	-50	-50	900	900	900	900				0	60	60	40
+11781	Baboon	50	50	0	10	50	50	50	50	50	50			toa	1	0	0	80
+11709	Baboon Brawler	12	40	20	900	900	900	-60	900	900	900			toa	1	40	40	40
+11712	Baboon Brawler	20	60	25	900	900	900	-60	900	900	900			toa	0	60	60	40
+11711	Baboon Mage	12	40	20	900	900	900	900	-50	-50	-50			toa	1	40	40	40
+11714	Baboon Mage	20	60	25	900	900	900	900	-50	-50	-50			toa	0	60	60	40
+11715	Baboon Shaman	20	60	25	900	900	900	900	-50	-50	-50			toa	1	60	60	60
+11718	Baboon Thrall	12	40	20	0	0	0	0	0	0	0			toa	1	40	40	40
+11710	Baboon Thrower	12	40	20	-50	-50	-50	900	900	900	900			toa	1	40	40	40
+11713	Baboon Thrower	20	60	25	-50	-50	-50	900	900	900	900			toa	0	60	60	40
 762	Baby Roc	70	1	0	0	0	0	150	0	0	0		air:30		1	70	70	1
 1871	Baby black dragon	70	1	0	0	50	50	40	30	30	5	dragon	water:50		1	70	70	1
 7955	Baby black dragon	70	1	0	0	50	50	40	30	30	5	dragon			0	70	70	1
@@ -562,7 +562,7 @@
 12921	Cultist	30	1	0	20	20	30	10	20	20	20				0	30	35	1
 12922	Cultist	30	1	0	20	20	30	10	20	20	20				0	30	35	1
 12923	Cultist	30	1	0	20	20	30	10	20	20	20				0	30	35	1
-11717	Cursed Baboon	20	60	25	900	900	900	-60	-50	-50	-50				1	60	60	60
+11717	Cursed Baboon	20	60	25	900	900	900	-60	-50	-50	-50			toa	1	60	60	60
 12957	Cuthbert	1	1	0	0	0	0	0	0	0	0				1	1	1	1
 2137	Cyclops	55	1	0	0	0	0	0	0	0	0				1	95	75	1
 2463	Cyclops	26	1	0	0	0	0	0	0	0	0				0	47	50	1
@@ -660,7 +660,7 @@
 15234	Dolphin	0	1	0	0	0	0	0	15	15	0				1	25	10	0
 8439	Don't Know What	160	60	0	0	0	0	200	0	0	0		fire:40		1	120	90	115
 302	Donny the lad	27	1	0	9	8	10	0	0	0	0				1	32	26	1
-14707	Doom of Mokhaiotl	90	275	125	300	300	60	160	160	160	160	demon			1	300	190	110
+14707	Doom of Mokhaiotl	90	275	125	300	300	60	160	160	160	160	demon		defence-floor:60	1	300	190	110
 8995	Doomion	77	1	0	0	0	0	-10	0	0	0	demon			1	76	78	1
 1777	Double agent	24	24	0	3	3	3	0	0	0	0				1	80	43	1
 1778	Double agent	80	80	0	20	20	20	0	0	0	0				0	100	80	1
@@ -668,7 +668,7 @@
 1644	Dragon impling	0	1	0	-10	-10	-10	50	-10	-10	-10				1	0	0	1
 8612	Drake	120	112	0	5	60	60	20	100	100	0	dragon	water:50		1	140	118	140
 13680	Dreadborn Araxyte	100	100	0	60	30	0	10	100	100	100		fire:50		1	260	260	1
-16665	Dreadnoth the Jellied	125	220	0	15	20	5	20	100	80	80	demon	fire:85		1	280	285	250
+16665	Dreadnoth the Jellied	125	220	0	15	20	5	20	100	80	80	demon	fire:85	demonbane:25	1	280	285	250
 15164	Drink troll	9	1	0	0	0	0	0	0	0	0				1	9	9	1
 15175	Drink troll queen	155	205	0	0	0	0	-63	100	50	100		earth:50		1	1	1	1
 3258	Druid	32	25	0	0	0	0	0	0	0	0				1	28	28	1
@@ -677,8 +677,8 @@
 1839	Duck	1	1	0	-42	-42	-42	-42	-42	-42	-42				0	1	1	1
 2001	Duckling	1	1	0	-42	-42	-42	-42	-42	-42	-42				1	1	1	1
 5258	Duke (monkey)	130	130	0	0	0	0	0	0	0	0				1	130	130	1
-12191	Duke Sucellus	316	465	150	255	65	190	440	320	320	320	demon			1	435	500	0
-12195	Duke Sucellus	215	230	150	210	30	160	400	300	300	300	demon			0	250	280	0
+12191	Duke Sucellus	275	310	150	255	45	190	440	320	320	320	demon		demonbane:70	1	300	345	0
+12195	Duke Sucellus	215	230	150	210	30	160	400	300	300	300	demon		demonbane:70	0	250	280	0
 2865	Dungeon rat	10	1	0	0	0	0	0	0	0	0	rat			1	10	10	1
 2866	Dungeon rat	10	1	0	0	0	0	0	0	0	0	rat			0	10	10	1
 3607	Dungeon rat	10	1	0	0	0	0	0	0	0	0	rat			0	10	10	1
@@ -821,7 +821,7 @@
 626	Fever spider	40	1	0	20	15	10	15	15	15	15		fire:25		1	60	30	1
 3448	Fire Warrior of Lesarkus	78	62	0	34	37	35	-7	35	35	35				1	78	78	1
 1365	Fire elemental	20	20	0	0	0	0	0	0	0	0	fiery	water:100		1	35	35	20
-14150	Fire elemental (Royal Titans)	20	20	0	0	0	0	0	0	0	0		water:100		1	35	35	20
+14150	Fire elemental (Royal Titans)	20	20	0	0	0	0	0	0	0	0		water:100	titan-elemental	1	35	35	20
 2075	Fire giant	65	1	0	0	3	2	0	0	0	0	fiery	water:100		1	65	65	1
 7251	Fire giant	65	1	0	0	3	2	0	0	0	0	fiery	water:100		0	90	80	1
 7252	Fire giant	120	1	0	20	10	10	50	-10	-10	-10	fiery	water:100		0	65	65	1
@@ -1223,8 +1223,8 @@
 5822	Ice Troll King	80	1	0	45	45	45	2000	2000	2000	2000		fire:35		1	100	100	1
 6294	Ice Troll King (Nightmare Zone)	80	1	0	45	45	45	2000	2000	2000	2000		fire:35		1	200	200	1
 6356	Ice Troll King (Nightmare Zone)	80	1	0	45	45	45	2000	2000	2000	2000		fire:35		0	100	100	1
-7584	Ice demon	160	390	0	70	70	110	40	140	140	140	demon,xerician	fire:150	magic-uses-defence	1	1	1	390
-14151	Ice elemental (Royal Titans)	30	30	0	0	0	0	0	0	0	0		fire:100		1	30	30	30
+7584	Ice demon	160	390	0	70	70	110	40	140	140	140	demon,xerician	fire:150	magic-uses-defence,demonbane:115	1	1	1	390
+14151	Ice elemental (Royal Titans)	30	30	0	0	0	0	0	0	0	0		fire:100	titan-elemental	1	30	30	30
 2085	Ice giant	40	1	0	0	3	2	0	0	0	0		fire:100		1	40	40	1
 2086	Ice giant	40	1	0	0	3	2	0	0	0	0		fire:100		0	40	40	1
 2087	Ice giant	40	1	0	0	3	2	0	0	0	0		fire:100		0	40	40	1
@@ -1315,7 +1315,7 @@
 11243	Jelly	120	45	0	0	0	0	0	0	0	0		earth:35		0	45	45	1
 11244	Jelly	120	45	0	0	0	0	0	0	0	0		earth:35		0	45	45	1
 11245	Jelly	120	45	0	0	0	0	0	0	0	0		earth:35		0	45	45	1
-16666	Jelly (Dreadnoth)	100	100	0	4	5	0	15	-45	18	-50	demon	fire:60		1	200	160	1
+16666	Jelly (Dreadnoth)	100	100	0	4	5	0	15	-45	18	-50	demon	fire:60	demonbane:25	1	200	160	1
 3944	Jennella	40	1	0	0	0	0	0	0	0	0				1	40	40	1
 12353	Jhallan	250	250	30	200	200	200	300	150	150	150				1	250	250	0
 2094	Jogre	43	1	0	0	0	0	0	0	0	0		earth:25		1	43	43	1
@@ -1684,9 +1684,9 @@
 15677	Oaky Doak	65	60	13	35	11	40	70	21	33	40				1	55	55	70
 11751	Obelisk (Tombs of Amascut)	100	100	0	70	70	70	50	60	20	60			toa,defence-floor:60	1	200	150	100
 7416	Obor	60	1	0	35	40	45	20	20	20	20		earth:20		1	90	100	120
-16673	Ocellus	215	350	150	150	95	60	100	50	135	50	demon		defence-floor-percent:60	1	1	1	250
-16675	Ocellus	250	220	0	150	120	10	100	100	110	80				0	1	1	1
-16677	Ocellus	250	300	350	150	100	30	200	250	250	250	demon			0	325	250	300
+16673	Ocellus	215	350	150	150	95	60	100	50	135	50	demon		defence-floor-percent:60,demonbane:80	1	1	1	250
+16675	Ocellus	250	220	0	150	120	10	100	100	110	80			demonbane:80	0	1	1	1
+16677	Ocellus	250	300	350	150	100	30	200	250	250	250	demon		defence-floor:150,demonbane:80	0	325	250	300
 14545	Ocelot	30	1	0	0	0	0	0	0	0	0		fire:10		1	30	25	1
 14546	Ocelot	30	1	0	0	0	0	0	0	0	0		fire:10		0	30	25	1
 14547	Ocelot	30	1	0	0	0	0	0	0	0	0		fire:10		0	30	25	1
@@ -2220,8 +2220,11 @@
 561	Sorebones	50	1	0	0	0	0	0	0	0	0	undead			1	49	50	1
 562	Sorebones	50	1	0	0	0	0	0	0	0	0	undead			0	49	50	1
 8387	Sotetseg	200	250	-10	70	70	70	30	150	150	150			defence-floor:100	1	250	250	250
+8388	Sotetseg	200	250	-10	70	70	70	30	150	150	150			defence-floor:100	0	250	250	250
 10864	Sotetseg	150	150	-10	30	30	30	10	120	120	120				0	180	140	150
+10865	Sotetseg	150	150	-10	30	30	30	10	120	120	120				0	180	140	150
 10867	Sotetseg	200	250	-10	70	70	70	30	150	150	150			defence-floor:100	0	350	250	250
+10868	Sotetseg	200	250	-10	70	70	70	30	150	150	150			defence-floor:100	0	350	250	250
 508	Soulless	18	1	0	0	0	0	0	0	0	0				1	13	13	1
 10435	Sourhog	25	25	0	0	30	10	30	0	0	0				1	35	30	35
 10436	Sourhog (A Porcine of Interest)	25	25	0	0	30	10	30	0	0	0				1	35	30	35
@@ -2369,7 +2372,7 @@
 1377	The Kendal	60	0	0	10	10	10	-10	20	20	20				1	65	65	0
 6322	The Kendal (Nightmare Zone)	60	0	0	10	10	10	-10	20	20	20				1	195	195	0
 6383	The Kendal (Nightmare Zone)	60	0	0	10	10	10	-10	20	20	20				0	65	65	0
-12214	The Leviathan	287	280	160	260	190	230	280	50	50	25				1	525	630	280
+12214	The Leviathan	250	160	160	260	190	230	280	50	50	25				1	300	360	160
 12215	The Leviathan	200	130	130	200	150	180	220	50	50	25				0	250	270	130
 8360	The Maiden of Sugadinti	200	350	300	0	0	0	0	0	0	0				1	350	350	350
 8361	The Maiden of Sugadinti	200	350	300	0	0	0	0	0	0	0				0	350	350	350
@@ -2384,7 +2387,7 @@
 3475	The Untouchable	434	1	0	0	0	0	0	0	0	0				1	187	255	1
 6121	The Untouchable (Nightmare Zone)	434	1	0	0	0	0	0	0	0	0				1	374	510	1
 6352	The Untouchable (Nightmare Zone)	434	1	0	0	0	0	0	0	0	0				0	187	255	1
-12204	The Whisperer	300	225	190	180	300	220	10	300	300	300		earth:60		1	378	378	243
+12204	The Whisperer	250	180	190	180	300	220	10	300	300	300		earth:60		1	280	280	180
 12206	The Whisperer	200	130	180	150	250	180	-10	250	250	250		earth:60		0	240	250	130
 15168	The rocks	135	1	0	35	60	35	0	0	0	0		fire:100		1	190	80	1
 499	Thermonuclear smoke devil	360	1	0	11	4	9	800	900	900	900		air:20		1	230	220	310
@@ -2551,9 +2554,10 @@
 7529	Vanguard	160	150	40	315	340	400	110	50	50	50	xerician			0	150	150	150
 3734	Vanstrom Klause	150	150	0	0	0	0	0	0	0	0	vampyre3			1	150	136	150
 9567	Vanstrom Klause	180	180	16	34	34	34	34	34	34	34	vampyre3			0	0	0	0
-12223	Vardorvis	0	215	0	215	65	85	580	580	580	580		fire:35	no-defence-drain	1	420	0	0
-12224	Vardorvis	0	180	0	150	25	50	560	560	560	560		fire:35	no-defence-drain	0	260	0	0
+12223	Vardorvis	215	215	0	215	65	85	580	580	580	580		fire:35	no-defence-drain	1	280	270	0	700	145	False
+12224	Vardorvis	180	180	0	150	25	50	560	560	560	560		fire:35	no-defence-drain	0	260	210	0	500	130	False
 7566	Vasa Nistirio	175	230	0	170	190	40	400	40	40	30	xerician			1	1	1	230
+7567	Vasa Nistirio	175	230	0	170	190	40	400	40	40	30	xerician			0	1	1	230
 15576	Veiled kraken	115	100	0	0	0	0	325	325	325	0				1	200	185	1
 15765	Venator	120	100	0	-5	20	90	100	100	100	100	vampyre3			1	200	200	75
 15766	Venator	120	100	0	-5	20	90	100	100	100	100	vampyre3			0	200	200	75
@@ -2569,13 +2573,19 @@
 12000	Venenatis' Spiderling (monster)	1	10	0	0	0	0	0	0	0	0				1	15	20	20
 2630	Vera	10	1	0	-21	-21	-21	-21	-21	-21	-21				1	10	10	1
 1677	Verac the Defiled	100	1	-42	227	230	221	0	225	225	225	spectral	air:50		1	100	100	1
-8369	Verzik Vitur	20	400	80	20	20	20	20	20	20	20			magic-uses-defence,no-defence-drain	1	400	400	400
+8369	Verzik Vitur	20	400	80	20	20	20	20	20	20	20			verzik-p1,magic-uses-defence,no-defence-drain	1	400	400	400
+8370	Verzik Vitur	20	400	80	20	20	20	20	20	20	20			verzik-p1,magic-uses-defence,no-defence-drain	0	400	400	400
+8371	Verzik Vitur	20	400	80	20	20	20	20	20	20	20			verzik-p1,magic-uses-defence,no-defence-drain	0	400	400	400
 8372	Verzik Vitur	200	400	80	100	60	100	70	250	250	250			magic-uses-defence,no-defence-drain	0	400	400	400
 8374	Verzik Vitur	150	300	80	70	30	70	100	230	230	230		fire:50	magic-uses-defence,no-defence-drain	0	400	400	300
-10830	Verzik Vitur	10	180	32	10	10	10	10	10	10	10			magic-uses-defence,no-defence-drain	0	180	150	180
+10830	Verzik Vitur	10	180	32	10	10	10	10	10	10	10			verzik-p1,magic-uses-defence,no-defence-drain	0	180	150	180
+10831	Verzik Vitur	10	180	32	10	10	10	10	10	10	10			verzik-p1,magic-uses-defence,no-defence-drain	0	180	150	180
+10832	Verzik Vitur	10	180	32	10	10	10	10	10	10	10			verzik-p1,magic-uses-defence,no-defence-drain	0	180	150	180
 10833	Verzik Vitur	120	180	32	40	20	40	40	180	180	180			magic-uses-defence,no-defence-drain	0	200	150	180
 10835	Verzik Vitur	120	180	20	30	10	30	60	100	100	100		fire:50	magic-uses-defence,no-defence-drain	0	180	200	180
-10847	Verzik Vitur	20	400	80	20	20	20	20	20	20	20			magic-uses-defence,no-defence-drain	0	400	400	400
+10847	Verzik Vitur	20	400	80	20	20	20	20	20	20	20			verzik-p1,magic-uses-defence,no-defence-drain	0	400	400	400
+10848	Verzik Vitur	20	400	80	20	20	20	20	20	20	20			verzik-p1,magic-uses-defence,no-defence-drain	0	400	400	400
+10849	Verzik Vitur	20	400	80	20	20	20	20	20	20	20			verzik-p1,magic-uses-defence,no-defence-drain	0	400	400	400
 10850	Verzik Vitur	200	400	80	100	60	100	70	250	250	250			magic-uses-defence,no-defence-drain	0	400	400	400
 10852	Verzik Vitur	150	300	80	70	30	70	100	230	230	230		fire:50	magic-uses-defence,no-defence-drain	0	400	400	300
 7538	Vespine soldier	40	40	0	0	0	0	30	0	0	0	xerician,flying		cox-singles,cox-magic-defensive	1	150	150	1
@@ -2587,7 +2597,7 @@
 7400	Vitreous Warped Jelly	250	180	0	0	0	0	0	0	0	0		earth:30		1	200	180	1
 3963	Viyeldi	70	0	0	0	0	0	0	0	0	0				1	62	66	0
 16680	Void Augmenter	175	300	0	50	50	50	0	0	50	50		earth:75		1	1	1	1
-14179	Void Flare	100	200	0	0	0	0	0	0	0	0	demon		always-hit	1	1	1	1
+14179	Void Flare	100	200	0	0	0	0	0	0	0	0	demon		always-hit,demonbane:200	1	1	1	1
 2950	Void Knight (Pest Control)	50	50	0	100	100	100	100	100	100	100				1	1	1	1
 2951	Void Knight (Pest Control)	50	50	0	100	100	100	100	100	100	100				0	1	1	1
 2952	Void Knight (Pest Control)	50	50	0	100	100	100	100	100	100	100				0	1	1	1
@@ -2595,7 +2605,7 @@
 16678	Void Rift	175	300	0	0	0	0	0	0	0	0		earth:75		1	1	1	1
 16679	Void Siphon	175	300	0	50	50	50	0	0	0	0				1	0	0	0
 16681	Void Vine	0	0	0	0	0	0	0	0	0	0				1	0	0	0
-11716	Volatile Baboon	20	60	25	900	900	900	-60	-50	-50	-50				1	60	60	60
+11716	Volatile Baboon	20	60	25	900	900	900	-60	-50	-50	-50			toa	1	60	60	60
 8058	Vorkath	164	148	148	66	126	126	204	80	80	80	dragon,undead,fiery	fire:40		0	560	268	268
 8059	Vorkath	214	150	150	26	108	108	240	26	26	26	dragon,undead,fiery	fire:40		1	560	308	308
 1267	Vulture	10	1	0	0	0	0	0	0	0	0		air:20		1	40	40	1
@@ -2725,10 +2735,10 @@
 8340	Xarpus	250	220	0	0	0	0	0	160	160	160		air:50		1	1	1	100
 10768	Xarpus	100	80	0	0	0	0	0	100	100	100		air:50		0	1	1	50
 10772	Xarpus	200	220	0	0	0	0	0	160	160	160		air:50		0	1	1	100
-16684	Xarth	170	350	250	60	105	20	205	125	230	155	demon	water:85	defence-floor-percent:60	1	250	225	220
+16684	Xarth	170	350	250	60	105	20	205	125	230	155	demon	water:85	defence-floor-percent:60,demonbane:80	1	250	225	220
 2628	Yadviga	10	1	0	-21	-21	-21	-21	-21	-21	-21				1	10	10	1
 5816	Yak	1	1	0	0	0	0	0	0	0	0				1	20	10	1
-14176	Yama	225	250	100	100	80	333	0	333	220	333	demon	water:50	defence-floor:145	1	320	350	210
+14176	Yama	225	250	100	100	80	333	0	333	220	333	demon	water:50	defence-floor:145,demonbane:120	1	320	350	210
 100001	Yama	247	275	100	666	666	80	666	666	666	666	demon	water:50		0	400	402	241
 2847	Yeti	39	1	0	0	0	0	0	0	0	0				1	48	60	1
 1636	Young impling	0	1	0	-10	-10	-10	10	-10	-10	-10				1	0	0	1
@@ -2889,3 +2899,7 @@
 2044	Zulrah	300	300	50	0	0	0	300	0	0	0		fire:50		0	1	1	300
 537	Zygomite	65	65	0	10	10	10	20	20	20	20		fire:40		1	65	65	65
 1024	Zygomite	75	75	0	10	10	10	20	20	20	20		fire:40		0	75	75	75
+12191	Duke Sucellus	316	465	150	255	65	190	440	320	320	320	demon		demonbane:70,no-defence-drain,no-stat-drain	0	435	500	0	1697		True
+12214	The Leviathan	287	280	160	260	190	230	280	50	50	25			no-defence-drain,no-stat-drain	0	525	630	280	2700		True
+12204	The Whisperer	300	225	190	180	300	220	10	300	300	300		earth:60	no-defence-drain,no-stat-drain	0	378	378	243	2700		True
+12223	Vardorvis	268	215	0	215	65	85	580	580	580	580		fire:35	no-defence-drain,no-stat-drain	0	420	391	0	1400	181	True

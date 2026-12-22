@@ -1,0 +1,10 @@
+# Boss phases from the Old School RuneScape Wiki DPS calculator (CC BY-NC-SA 3.0). Made by tools/make_npc_stats.py
+# phase	the stats in that phase, as in npc_stats.tsv
+Enraged	13668	Araxxor	170	218	260	160	75	15	237	218	218	218		fire:50	defence-floor:90	0	320	320	241
+Tank using magic	14176	Yama	225	250	100	100	80	333	60	333	220	333	demon	water:50	defence-floor:145,demonbane:120	0	320	350	210
+Tank not using magic	14176	Yama	225	250	100	100	80	333	-30	333	220	333	demon	water:50	defence-floor:145,demonbane:120	0	320	350	210
+Phase 3	14176	Yama	225	250	100	135	108	449	81	449	297	449	demon	water:50	defence-floor:145,demonbane:120	0	320	350	210
+Enraged	11761	Elidinis' Warden	180	150	230	40	40	20	20	20	20	20		earth:50	toa,defence-floor:120,drains-reset	0	150	150	150
+Enraged	11763	Elidinis' Warden	180	150	230	40	40	20	20	20	20	20		earth:50	toa,defence-floor:120,drains-reset	0	150	150	150
+Enraged	11762	Tumeken's Warden	180	150	230	40	40	20	20	20	20	20		earth:50	toa,defence-floor:120,drains-reset	0	150	150	150
+Enraged	11764	Tumeken's Warden	180	150	230	40	40	20	20	20	20	20		earth:50	toa,defence-floor:120,drains-reset	0	150	150	150

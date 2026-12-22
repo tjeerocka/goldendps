@@ -106,12 +106,12 @@ class HelperHits
 		if (yourThrall != null && p.getSourceActor() == yourThrall)
 		{
 			seenProjectiles.add(p);
-			thrallHits.lands(target, landTick(p));
+			thrallHits.lands(target, landTick(client, p));
 		}
 		else if (isCannonball(p.getId()) && isFromYourCannon(p))
 		{
 			seenProjectiles.add(p);
-			cannon.lands(target, landTick(p));
+			cannon.lands(target, landTick(client, p));
 		}
 	}
 
@@ -143,7 +143,8 @@ class HelperHits
 		return TargetMatcher.key(client.getWorld(), npc.getIndex());
 	}
 
-	private int landTick(Projectile p)
+	/** The tick the projectile lands. */
+	static int landTick(Client client, Projectile p)
 	{
 		return client.getTickCount() + (p.getRemainingCycles() + CYCLES_PER_TICK - 1) / CYCLES_PER_TICK;
 	}

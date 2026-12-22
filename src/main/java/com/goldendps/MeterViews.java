@@ -2,6 +2,7 @@ package com.goldendps;
 
 import com.goldendps.model.BossRecords;
 import com.goldendps.model.DefenceDrains;
+import com.goldendps.model.DrainedNpc;
 import com.goldendps.model.Fight;
 import com.goldendps.model.FightReport;
 import com.goldendps.model.FightTracker;
@@ -39,7 +40,8 @@ class MeterViews
 	}
 
 	/**
-	 * Target key to the text above that NPC: "Def 120/246  Magic defence 119/200  Hit chance 78%" and "DWH x2 -126, BGS -34".
+	 * Target key to the text above that NPC: "Def 120/246  Magic defence 119/200  Hit chance 78%" and
+	 * "DWH x2 -126, BGS -34".
 	 * @param showDefence false shows only the hit chance
 	 * @param hit your hit chance on the monster you attack, or null
 	 */
@@ -62,7 +64,7 @@ class MeterViews
 	}
 
 	/** "Def 120/246" in red and "Magic defence 119/200" in blue, each when it is lowered. */
-	private static List<DefenceLabel.Part> levels(DefenceDrains.Target t)
+	private static List<DefenceLabel.Part> levels(DrainedNpc t)
 	{
 		List<DefenceLabel.Part> parts = new ArrayList<>();
 		if (t.getCurrent() < t.base)
@@ -94,7 +96,7 @@ class MeterViews
 			lines.add(new GoldenDpsPanel.DefenceLine((hit.spec ? "Spec hit chance: " : "Hit chance: ") + hit.name,
 				value, CombatColor.PLAIN));
 		}
-		for (DefenceDrains.Target t : defence.all().values())
+		for (DrainedNpc t : defence.all().values())
 		{
 			lines.add(new GoldenDpsPanel.DefenceLine(t.name, "", CombatColor.PLAIN));
 			if (t.getCurrent() < t.base)
@@ -134,7 +136,7 @@ class MeterViews
 		}
 		FightReport report = FightReport.of(shown, true, now);
 		BossRecords.Record record = storage.record(report.getTitle(), BossRecords.isParty(report));
-		String pb = BossRecords.meterTag(record, storage.compare(shown.id));
+		String pb = BossRecords.meterTag(record, shown.comparison);
 		boolean dead = shown.bossDiedMs() > 0;
 		// a timed boss's health bar is its clock, not your damage: no pace there
 		Long pace = dead || BossRecords.isTimed(report.getTitle()) ? null
@@ -209,7 +211,7 @@ class MeterViews
 			{
 				data.bossReport = FightReport.of(fight, true, now);
 			}
-			data.killLines = BossRecords.killLines(storage.compare(fight.id));
+			data.killLines = BossRecords.killLines(fight.comparison);
 			data.bossTimes = bossTimes(fight, now);
 		}
 		data.monsters = storage.monsterEntries();
@@ -232,7 +234,7 @@ class MeterViews
 		for (Fight part : tracker.partsOf(raidFight))
 		{
 			FightReport report = FightReport.of(part, true, now);
-			BossRecords.Compare kill = storage.compare(part.id);
+			BossRecords.Compare kill = part.comparison;
 			String tag;
 			if (kill != null)
 			{

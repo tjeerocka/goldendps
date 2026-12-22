@@ -47,12 +47,59 @@ public interface GoldenDpsConfig extends Config
 	@ConfigSection(name = "Fun", description = "Extras for group fights", position = 3)
 	String funSection = "fun";
 
+	@ConfigSection(name = "Hitsplats", description = "Your own colours for the red hitsplats (after a relog)",
+		position = 4,
+		closedByDefault = true)
+	String hitsplatSection = "hitsplats";
+
+	String RECOLOUR_HITSPLATS_KEY = "recolourHitsplats";
+	String HITSPLAT_COLOUR_KEY = "hitsplatColour";
+	String MAX_HIT_COLOUR_KEY = "maxHitColour";
+
+	@ConfigItem(
+		keyName = RECOLOUR_HITSPLATS_KEY,
+		name = "Recolour hitsplats",
+		description = "Your red hitsplats in your own colours. The game uses the same image for the damage you take,"
+			+ " so that changes too. The number stays white, so light colours are kept a bit darker."
+			+ " Changes show after logging out and back in.",
+		section = hitsplatSection,
+		position = 0
+	)
+	default boolean recolourHitsplats()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = HITSPLAT_COLOUR_KEY,
+		name = "Hitsplat colour",
+		description = "The colour of your red hitsplats",
+		section = hitsplatSection,
+		position = 1
+	)
+	default Color hitsplatColour()
+	{
+		return new Color(155, 77, 255);
+	}
+
+	@ConfigItem(
+		keyName = MAX_HIT_COLOUR_KEY,
+		name = "Max hit colour",
+		description = "The colour of your max hit hitsplats",
+		section = hitsplatSection,
+		position = 2
+	)
+	default Color maxHitColour()
+	{
+		return new Color(210, 150, 0);
+	}
+
 	String THEME_KEY = "panelTheme";
 
 	@ConfigItem(
 		keyName = THEME_KEY,
 		name = "Theme",
-		description = "The colors of the side panel, and of lowered defence and thralls above monsters",
+		description = "The colours of the side panel, and of lowered defence and thralls above monsters",
 		position = 0
 	)
 	default PanelTheme panelTheme()
@@ -113,7 +160,8 @@ public interface GoldenDpsConfig extends Config
 		keyName = "autoRaidParty",
 		name = "Raid party",
 		description = "In CoX, ToB, ToA and the Fractured Archive, join a party with everyone in your raid who"
-			+ " runs GoldenDPS automatically, and leave it after the raid. A party you joined yourself is never changed.",
+			+ " runs GoldenDPS automatically, and leave it after the raid."
+			+ " A party you joined yourself is never changed.",
 		position = 3,
 		section = partySection
 	)
@@ -163,8 +211,8 @@ public interface GoldenDpsConfig extends Config
 
 	@ConfigItem(
 		keyName = "chatColor",
-		name = "Chat color",
-		description = "The color of GoldenDPS messages in your chatbox (leaving and kicks stay orange and red)",
+		name = "Chat colour",
+		description = "The colour of GoldenDPS messages in your chatbox (leaving and kicks stay orange and red)",
 		position = 7,
 		section = partySection
 	)
@@ -261,8 +309,8 @@ public interface GoldenDpsConfig extends Config
 
 	@ConfigItem(
 		keyName = "myColor",
-		name = "My bar color",
-		description = "Color of your own bar",
+		name = "My bar colour",
+		description = "Colour of your own bar",
 		position = 5,
 		section = overlaySection
 	)
@@ -287,7 +335,8 @@ public interface GoldenDpsConfig extends Config
 	@ConfigItem(
 		keyName = "showDefence",
 		name = "Defence",
-		description = "Above a monster: its defence after special attacks that lower it (DWH, BGS, Elder maul, Arclight...)",
+		description = "Above a monster: its defence after special attacks that lower it"
+			+ " (DWH, BGS, Elder maul, Arclight...)",
 		position = 7,
 		section = overlaySection
 	)

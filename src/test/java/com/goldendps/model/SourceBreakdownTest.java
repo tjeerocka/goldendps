@@ -27,12 +27,12 @@ public class SourceBreakdownTest
 	private static FightTracker fight()
 	{
 		FightTracker t = new FightTracker();
-		t.playerHit(1000, "Me", PlayerKind.LOCAL, RAT, 2, "Rat", false, 10, false, "Abyssal whip");
-		t.playerHit(2000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 30, false, "Abyssal whip");
-		t.playerHit(3000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 0, true, "Abyssal whip");
-		t.playerHit(4000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 40, false, "Dragon claws (spec)");
-		t.playerHit(4000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 20, false, "Dragon claws (spec)");
-		t.playerHit(4000, "Friend", PlayerKind.PARTY, BOSS, 1, "Vorkath", true, 25, false, null);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, RAT, 2, "Rat", false, 10, false, "Abyssal whip", false);
+		t.playerHit(2000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 30, false, "Abyssal whip", false);
+		t.playerHit(3000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 0, true, "Abyssal whip", false);
+		t.playerHit(4000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 40, false, "Dragon claws (spec)", false);
+		t.playerHit(4000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 20, false, "Dragon claws (spec)", false);
+		t.playerHit(4000, "Friend", PlayerKind.PARTY, BOSS, 1, "Vorkath", true, 25, false, null, false);
 		return t;
 	}
 
@@ -80,7 +80,7 @@ public class SourceBreakdownTest
 	{
 		FightTracker t = fight();
 		t.endNow(5000, "test");
-		t.playerHit(9000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 50, false, "Abyssal whip");
+		t.playerHit(9000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 50, false, "Abyssal whip", false);
 		t.endNow(10000, "test");
 		FightReport session = FightReport.of(t.getSessionTotal(11000), false, 11000);
 		assertEquals(90, me(session).sources.get(0).damage);

@@ -47,7 +47,8 @@ public class TargetMatcher
 		if (world == myWorld)
 		{
 			int[] p = lastSeen.get(key);
-			if (p != null && p[2] == plane && Math.abs(p[0] - x) <= MAX_DISTANCE && Math.abs(p[1] - y) <= MAX_DISTANCE)
+			if (p != null && p[2] == plane && Math.abs((long) p[0] - x) <= MAX_DISTANCE
+				&& Math.abs((long) p[1] - y) <= MAX_DISTANCE)
 			{
 				return key;
 			}

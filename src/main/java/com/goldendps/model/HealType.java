@@ -5,7 +5,7 @@ public enum HealType
 {
 	FOOD,
 	LIFESTEAL,
-	/** Natural regeneration; only counted when enabled. */
+	/** Natural regeneration: not counted, every player gets the same. */
 	REGEN,
 	/** Heal Other / Heal Group. */
 	HEAL_OTHER,

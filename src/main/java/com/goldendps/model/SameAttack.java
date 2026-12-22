@@ -15,6 +15,11 @@ public class SameAttack
 	/** True if this hitsplat belongs to the attack of the hitsplat before. */
 	public boolean belongsToLastAttack(int tick, String targetKey, String source)
 	{
+		// A thrall attacks independently and may land between two hits of your swing.
+		if (AttackSource.isThrall(source))
+		{
+			return false;
+		}
 		boolean same = tick == this.tick && targetKey.equals(this.targetKey) && Objects.equals(source, this.source);
 		this.tick = tick;
 		this.targetKey = targetKey;

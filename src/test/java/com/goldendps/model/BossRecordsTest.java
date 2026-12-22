@@ -23,7 +23,7 @@ public class BossRecordsTest
 		long t0 = 1000;
 		for (int s = 0; s < seconds; s += 5)
 		{
-			t.playerHit(t0 + s * 1000L, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, hit, false);
+			t.playerHit(t0 + s * 1000L, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, hit, false, null, false);
 		}
 		t.npcDied(t0 + seconds * 1000L, BOSS, true);
 		return t.getHistory().get(0);
@@ -45,8 +45,8 @@ public class BossRecordsTest
 		FightTracker t = new FightTracker();
 		for (int s = 0; s < 30; s += 5)
 		{
-			t.playerHit(1000 + s * 1000L, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 50, false);
-			t.playerHit(1000 + s * 1000L, "Friend", PlayerKind.PARTY, BOSS, 1, "Vorkath", true, 50, false);
+			t.playerHit(1000 + s * 1000L, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 50, false, null, false);
+			t.playerHit(1000 + s * 1000L, "Friend", PlayerKind.PARTY, BOSS, 1, "Vorkath", true, 50, false, null, false);
 		}
 		t.npcDied(31_000, BOSS, true);
 		BossRecords.Kill duo = BossRecords.kill(t.getHistory().get(0));
@@ -59,8 +59,6 @@ public class BossRecordsTest
 		assertNull("the first party kill is compared with nothing", c.before);
 		assertEquals(60_000, r.get("Vorkath", false).fastestMs);
 		assertEquals(30_000, r.get("Vorkath", true).fastestMs);
-		assertEquals("Vorkath (party)", r.get("Vorkath", true).label());
-		assertEquals("Vorkath (solo)", r.get("Vorkath", false).label());
 	}
 
 	@Test
@@ -79,7 +77,7 @@ public class BossRecordsTest
 	private static BossRecords.Kill crab(int damage)
 	{
 		FightTracker t = new FightTracker();
-		t.playerHit(1000, "Me", PlayerKind.LOCAL, BOSS, 1, "Gemstone Crab", true, damage, false);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, BOSS, 1, "Gemstone Crab", true, damage, false, null, false);
 		t.npcDied(600_000, BOSS, true);
 		return BossRecords.kill(t.getHistory().get(0));
 	}
@@ -111,7 +109,7 @@ public class BossRecordsTest
 	public void noKillWithoutABossDeath()
 	{
 		FightTracker t = new FightTracker();
-		t.playerHit(1000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 50, false);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, BOSS, 1, "Vorkath", true, 50, false, null, false);
 		t.endNow(5000, "test");
 		assertNull(BossRecords.kill(t.getHistory().get(0)));
 		assertNull(BossRecords.kill(null));
@@ -210,11 +208,16 @@ public class BossRecordsTest
 		r.add(BossRecords.kill(vorkath(60, 50)));
 		BossRecords.Compare c = r.add(BossRecords.kill(vorkath(72, 50)));
 		assertFalse(c.newFastest);
-		r.retime(c, 57_000);
+		r.retime(c, 57_000, 750.0 / 57);
+		assertTrue(c.newBestDps);
+		assertEquals(750.0 / 57, r.get("Vorkath", false).bestDps, D);
 		assertTrue(c.newFastest);
 		assertEquals(57_000, c.kill.timeMs);
 		assertEquals(57_000, r.get("Vorkath", false).fastestMs);
-		r.retime(c, 61_200);
+		r.retime(c, 61_200, 750.0 / 61.2);
+		assertEquals(750.0 / 61.2, c.kill.myDps, D);
+		assertEquals(c.kill.myDps, r.get("Vorkath", false).lastDps, D);
+		assertEquals(c.kill.myDps, r.get("Vorkath", false).bestDps, D);
 		assertFalse(c.newFastest);
 		assertEquals("back to the old PB", 60_000, r.get("Vorkath", false).fastestMs);
 	}

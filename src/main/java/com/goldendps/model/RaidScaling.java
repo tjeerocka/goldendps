@@ -67,14 +67,15 @@ public class RaidScaling
 		{
 			defence = scaleDefence(npc, defence, hitpoints, defencePercent);
 		}
-		if (magic != 1)
+		if (npc.hasRule("olm-mage-hand"))
+		{
+			// The Wiki lists 87 already. Scale the linked 175 Defence before halving once.
+			magic = defence / 2;
+		}
+		else if (magic != 1)
 		{
 			magic = magicDefends ? scaleDefence(npc, magic, hitpoints, defencePercent)
 				: scaleAttack(magic, hitpoints, attackPercent);
-		}
-		if (npc.hasRule("olm-mage-hand"))
-		{
-			magic /= 2;
 		}
 		return new NpcStats.Npc(npc, defence, magic, 0);
 	}

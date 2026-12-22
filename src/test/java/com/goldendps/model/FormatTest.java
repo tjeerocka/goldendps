@@ -12,6 +12,8 @@ public class FormatTest
 		assertEquals("9,999", Format.amount(9999));
 		assertEquals("12.3k", Format.amount(12_345));
 		assertEquals("1.25m", Format.amount(1_250_000));
+		assertEquals("999.9k", Format.amount(999_949));
+		assertEquals("1.00m", Format.amount(999_950));
 	}
 
 	@Test

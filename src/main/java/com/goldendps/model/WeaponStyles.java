@@ -1,15 +1,10 @@
 package com.goldendps.model;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * The attack styles of each weapon category (the buttons in the combat tab), and the category of each
@@ -120,13 +115,8 @@ public class WeaponStyles
 	/** @param lines the lines of weapon_categories.tsv */
 	public WeaponStyles(List<String> lines)
 	{
-		for (String line : lines)
+		for (String[] cells : DataFile.rows(lines))
 		{
-			if (line.isEmpty() || line.startsWith("#"))
-			{
-				continue;
-			}
-			String[] cells = line.split("\t", -1);
 			String category = cells[2].toLowerCase(Locale.ROOT);
 			categoryById.put(Integer.parseInt(cells[0]), category);
 			categoryByName.putIfAbsent(cells[1].toLowerCase(Locale.ROOT), category);
@@ -136,15 +126,7 @@ public class WeaponStyles
 	/** The weapons of weapon_categories.tsv, which ships inside the plugin. */
 	public static WeaponStyles load() throws IOException
 	{
-		try (InputStream in = WeaponStyles.class.getResourceAsStream("/com/goldendps/weapon_categories.tsv"))
-		{
-			if (in == null)
-			{
-				throw new IOException("weapon_categories.tsv is missing");
-			}
-			BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-			return new WeaponStyles(reader.lines().collect(Collectors.toList()));
-		}
+		return new WeaponStyles(DataFile.lines("weapon_categories.tsv"));
 	}
 
 	/**

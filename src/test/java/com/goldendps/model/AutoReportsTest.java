@@ -10,7 +10,7 @@ public class AutoReportsTest
 	private static Fight kill(String boss)
 	{
 		FightTracker t = new FightTracker();
-		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 1, boss, true, 50, false);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 1, boss, true, 50, false, null, false);
 		t.npcDied(5000, "1:1", true);
 		return t.getHistory().get(0);
 	}
@@ -44,7 +44,7 @@ public class AutoReportsTest
 		AutoReports r = new AutoReports();
 		FightTracker t = new FightTracker();
 		t.startRaid(0, "Chambers of Xeric");
-		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 1, "Great Olm", true, 50, false);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 1, "Great Olm", true, 50, false, null, false);
 		t.npcDied(5000, "1:1", true);
 		t.endRaid(9000, "Left the raid");
 		Fight raid = t.getHistory().get(0);
@@ -57,7 +57,7 @@ public class AutoReportsTest
 	{
 		AutoReports r = new AutoReports();
 		FightTracker t = new FightTracker();
-		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 1, "Goblin", false, 5, false);
+		t.playerHit(1000, "Me", PlayerKind.LOCAL, "1:1", 1, "Goblin", false, 5, false, null, false);
 		t.npcDied(2000, "1:1", false);
 		t.endNow(3000, "test");
 		r.fightEnded(t.getHistory().get(0), 100);

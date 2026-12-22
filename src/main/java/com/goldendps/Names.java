@@ -1,8 +1,8 @@
 package com.goldendps;
 
+import com.goldendps.model.ChatText;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
-import net.runelite.client.util.Text;
 
 final class Names
 {
@@ -10,15 +10,18 @@ final class Names
 	{
 	}
 
-	/** Player or NPC name without tags (CoX colors "<col=00ffff>Guardian</col>") and non-breaking spaces, or null when it is unknown. */
+	/**
+	 * Player or NPC name without tags (CoX colors "<col=00ffff>Guardian</col>") and non-breaking spaces, or null
+	 * when it is unknown (the game's "<unknown>" is a tag too).
+	 */
 	static String clean(String name)
 	{
 		if (name == null)
 		{
 			return null;
 		}
-		String n = Text.removeTags(name).replace(' ', ' ').trim();
-		return n.isEmpty() || n.equals("<unknown>") ? null : n;
+		String n = ChatText.plainSpaces(ChatText.withoutTags(name)).trim();
+		return n.isEmpty() ? null : n;
 	}
 
 	/** Your own name, or "You" before the game knows it. Client thread only. */

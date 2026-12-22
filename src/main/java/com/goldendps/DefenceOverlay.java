@@ -1,11 +1,9 @@
 package com.goldendps;
 
-import com.goldendps.model.TargetMatcher;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.util.Map;
-import java.util.StringJoiner;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
@@ -20,10 +18,9 @@ import net.runelite.client.ui.overlay.OverlayUtil;
 /** Draws above monsters their defence after special attacks lowered it, and your hit chance. */
 class DefenceOverlay extends Overlay
 {
-	/** Above the health bar. */
-	private static final int ABOVE_HEAD = 60;
+	/** Where RuneLite's NPC Indicators plugin draws the monster's name. */
+	private static final int NAME_HEIGHT = 40;
 	private static final int LINE_HEIGHT = 14;
-	private static final String GAP = "  ";
 
 	private final Client client;
 	private final GoldenDpsPlugin plugin;
@@ -40,49 +37,53 @@ class DefenceOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D g)
 	{
-		Map<String, DefenceLabel> labels = plugin.defenceLabels();
+		Map<NPC, DefenceLabel> labels = plugin.display().defenceLabels();
 		WorldView wv = client.getTopLevelWorldView();
 		if (labels.isEmpty() || wv == null)
 		{
 			return null;
 		}
 		g.setFont(FontManager.getRunescapeSmallFont());
-		for (NPC npc : wv.npcs())
+		for (Map.Entry<NPC, DefenceLabel> entry : labels.entrySet())
 		{
-			DefenceLabel label = npc == null ? null : labels.get(TargetMatcher.key(client.getWorld(), npc.getIndex()));
-			if (label != null)
+			NPC npc = entry.getKey();
+			// A despawn can free the index before the next cache refresh.
+			if (wv.npcs().byIndex(npc.getIndex()) == npc)
 			{
-				draw(g, npc, label);
+				draw(g, npc, entry.getValue());
 			}
 		}
 		return null;
 	}
 
-	/** The colored parts on the top line, the drains in white below them, both centered over the NPC. */
-	private void draw(Graphics2D g, NPC npc, DefenceLabel label)
+	/**
+	 * The drains in white above the monster's name, the colored parts on the line above that. The lines are a fixed
+	 * number of pixels apart: a height difference in the game world gets smaller when you zoom out, until the texts
+	 * overlap.
+	 */
+	static void draw(Graphics2D g, NPC npc, DefenceLabel label)
 	{
-		int height = npc.getLogicalHeight() + ABOVE_HEAD;
-		StringJoiner topLine = new StringJoiner(GAP);
-		label.top.forEach(part -> topLine.add(part.text));
-		Point top = npc.getCanvasTextLocation(g, topLine.toString(), height);
+		int height = npc.getLogicalHeight() + NAME_HEIGHT;
+		Point top = npc.getCanvasTextLocation(g, label.topLine, height);
 		if (top == null)
 		{
 			return;
 		}
+		int lineY = top.getY() - LINE_HEIGHT;
+		if (label.drains != null)
+		{
+			Point drains = npc.getCanvasTextLocation(g, label.drains, height);
+			if (drains != null)
+			{
+				OverlayUtil.renderTextLocation(g, new Point(drains.getX(), lineY), label.drains, Color.WHITE);
+			}
+			lineY -= LINE_HEIGHT;
+		}
 		int x = top.getX();
 		for (DefenceLabel.Part part : label.top)
 		{
-			OverlayUtil.renderTextLocation(g, new Point(x, top.getY()), part.text, part.color.color());
-			x += g.getFontMetrics().stringWidth(part.text + GAP);
-		}
-		if (label.drains != null)
-		{
-			Point centered = npc.getCanvasTextLocation(g, label.drains, height);
-			if (centered != null)
-			{
-				OverlayUtil.renderTextLocation(g, new Point(centered.getX(), top.getY() + LINE_HEIGHT), label.drains,
-					Color.WHITE);
-			}
+			OverlayUtil.renderTextLocation(g, new Point(x, lineY), part.text, part.color.color());
+			x += g.getFontMetrics().stringWidth(part.text + DefenceLabel.GAP);
 		}
 	}
 }

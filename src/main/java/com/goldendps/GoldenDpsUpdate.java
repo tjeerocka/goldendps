@@ -64,6 +64,9 @@ public class GoldenDpsUpdate extends PartyMemberMessage
 	public String name;
 	@SerializedName("h")
 	public List<Hit> hits = new ArrayList<>();
+	/** Optional v3 extension. Older messages omit it and older clients ignore it. Never count these as hits. */
+	@SerializedName("sd")
+	public List<Hit> spellDrains;
 	public int taken;
 	public int food;
 	@SerializedName("life")
@@ -76,9 +79,43 @@ public class GoldenDpsUpdate extends PartyMemberMessage
 	@SerializedName("ol")
 	public int lifestealOverheal;
 
+	private static boolean validAmount(int amount)
+	{
+		return amount >= 0 && amount <= 65535;
+	}
+
+	boolean validAmounts()
+	{
+		if (!validAmount(taken) || !validAmount(food) || !validAmount(lifesteal) || !validAmount(regen)
+			|| !validAmount(healOther) || !validAmount(foodOverheal) || !validAmount(lifestealOverheal)
+			|| (spellDrains != null && spellDrains.size() > 64))
+		{
+			return false;
+		}
+		int total = 0;
+		if (hits != null)
+		{
+			if (hits.size() > 256)
+			{
+				return false;
+			}
+			for (Hit hit : hits)
+			{
+				if (hit == null || !validAmount(hit.amount) || (hit.miss && hit.amount != 0)
+					|| hit.npcIndex < 0 || hit.npcId < 0)
+				{
+					return false;
+				}
+				total += hit.amount;
+			}
+		}
+		return validAmount(total);
+	}
+
 	boolean isEmpty()
 	{
-		return hits.isEmpty() && taken == 0 && food == 0 && lifesteal == 0 && regen == 0 && healOther == 0
+		return (spellDrains == null || spellDrains.isEmpty()) && hits.isEmpty() && taken == 0
+			&& food == 0 && lifesteal == 0 && regen == 0 && healOther == 0
 			&& foodOverheal == 0 && lifestealOverheal == 0;
 	}
 }

@@ -44,6 +44,16 @@ public class RaidParty
 	private String candidate;
 	private int stableTicks;
 	private int ticksWithoutRaidParty;
+	private String declinedParty;
+
+	/** An explicit leave or kick must survive the next automatic party check. */
+	public void declined(String party)
+	{
+		if (isAuto(party) && !isOwn(party))
+		{
+			declinedParty = party;
+		}
+	}
 	/**
 	 * The last raid party the game showed. Inside a CoX raid the game clears it, so someone who
 	 * restarts the client or leaves their own party there can still join the team from memory.
@@ -60,7 +70,7 @@ public class RaidParty
 			{
 				continue;
 			}
-			String c = ChatText.withoutTags(n.replace(' ', ' ')).trim().toLowerCase(Locale.ROOT);
+			String c = ChatText.withoutTags(ChatText.plainSpaces(n)).trim().toLowerCase(Locale.ROOT);
 			if (!c.isEmpty() && !clean.contains(c))
 			{
 				clean.add(c);
@@ -127,6 +137,7 @@ public class RaidParty
 				return Action.NONE;
 			}
 			remembered = null;
+			declinedParty = null;
 			return inRaidParty && ticksWithoutRaidParty == LEAVE_TICKS ? Action.LEAVE : Action.NONE;
 		}
 		ticksWithoutRaidParty = 0;
@@ -137,7 +148,7 @@ public class RaidParty
 		}
 		stableTicks++;
 		boolean manual = currentParty != null && !inAutoParty;
-		if (manual || name.equals(currentParty) || stableTicks < STABLE_TICKS)
+		if (manual || name.equals(declinedParty) || name.equals(currentParty) || stableTicks < STABLE_TICKS)
 		{
 			return Action.NONE;
 		}

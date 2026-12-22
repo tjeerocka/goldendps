@@ -23,26 +23,14 @@ public final class ReportFormatter
 	}
 
 	/**
-	 * @param report the fight to report
-	 * @param mode   what to report (damage, DPS, healing, damage taken)
-	 * @param title  what the fight is called ("Vorkath", "Session")
-	 * @param top    how many players
-	 * @return the lines to send, header first; only the header when there is nothing to report
-	 */
-	public static List<String> lines(FightReport report, MeterMode mode, String title, int top)
-	{
-		return lines(report, mode, mode.getLabel(), title, top);
-	}
-
-	/** @param label what the header calls the report ("Boss damage", "Healing") */
-	public static List<String> lines(FightReport report, MeterMode mode, String label, String title, int top)
-	{
-		return lines(report, mode, label, title, top, false);
-	}
-
-	/**
+	 * @param report    the fight to report
+	 * @param mode      what to report (damage, DPS, healing, damage taken)
+	 * @param label     what the header calls the report ("Boss damage", "Healing")
+	 * @param title     what the fight is called ("Vorkath", "Session")
+	 * @param top       how many players
 	 * @param withKills the header gives the kills instead of the DPS: over many monsters
 	 *                  ("Overall damage") the kills say more than a DPS with walking in it
+	 * @return the lines to send, header first; only the header when there is nothing to report
 	 */
 	public static List<String> lines(FightReport report, MeterMode mode, String label, String title, int top,
 		boolean withKills)
@@ -59,7 +47,8 @@ public final class ReportFormatter
 		header.append(' ').append(Format.preciseDuration(report.getDurationMs()));
 		if (!rows.isEmpty())
 		{
-			header.append(" - total ").append(withKills ? killsText(report, mode, total) : totalText(report, mode, total));
+			String totals = withKills ? killsText(report, mode, total) : totalText(report, mode, total);
+			header.append(" - total ").append(totals);
 		}
 		out.add(cut(header.toString()));
 		if (report.isSolo())
@@ -111,7 +100,8 @@ public final class ReportFormatter
 			case DPS:
 				return Format.dps(row.dps) + "/s " + Format.amount(row.damage) + " " + Format.percent(row.percent);
 			case HEALING:
-				return Format.amount(v) + (row.overheal > 0 ? " OH " + Format.percent(row.overhealPercent()) : "") + " " + share;
+				String overheal = row.overheal > 0 ? " OH " + Format.percent(row.overhealPercent()) : "";
+				return Format.amount(v) + overheal + " " + share;
 			default:
 				return Format.amount(v) + " " + share;
 		}

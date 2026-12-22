@@ -32,14 +32,14 @@ public class FightTrackerTest
 	private void myHit(long t, String key, boolean boss, int amount)
 	{
 		String name = boss ? "Vorkath" : "Rat";
-		tracker.playerHit(t, "Me", PlayerKind.LOCAL, key, 1, name, boss, amount, amount == 0);
+		tracker.playerHit(t, "Me", PlayerKind.LOCAL, key, 1, name, boss, amount, amount == 0, null, false);
 		tracker.seenHit(t, key, 1, name, boss, amount);
 	}
 
 	private void partyHit(long t, String who, String key, boolean boss, int amount, boolean alsoSeen)
 	{
 		String name = boss ? "Vorkath" : "Rat";
-		tracker.playerHit(t, who, PlayerKind.PARTY, key, 1, name, boss, amount, amount == 0);
+		tracker.playerHit(t, who, PlayerKind.PARTY, key, 1, name, boss, amount, amount == 0, null, false);
 		if (alsoSeen)
 		{
 			tracker.seenHit(t, key, 1, name, boss, amount);
@@ -377,8 +377,8 @@ public class FightTrackerTest
 	@Test
 	public void npcChangingIdKeepsOneTarget()
 	{
-		tracker.playerHit(0, "Me", PlayerKind.LOCAL, BOSS, 100, "Verzik Vitur", true, 10, false);
-		tracker.playerHit(600, "Me", PlayerKind.LOCAL, BOSS, 101, "Verzik Vitur", true, 10, false);
+		tracker.playerHit(0, "Me", PlayerKind.LOCAL, BOSS, 100, "Verzik Vitur", true, 10, false, null, false);
+		tracker.playerHit(600, "Me", PlayerKind.LOCAL, BOSS, 101, "Verzik Vitur", true, 10, false, null, false);
 		assertEquals(1, tracker.getCurrent().targets.size());
 		assertEquals(101, tracker.getCurrent().targets.get(BOSS).npcId);
 	}
@@ -722,5 +722,16 @@ public class FightTrackerTest
 		myHit(1000, BOSS, true, 10);
 		tracker.npcGone(5000, BOSS);
 		assertNotNull("still fighting it", tracker.getCurrent());
+	}
+
+	@Test
+	public void anEndedFightIsSettledOnceLateReportsAndGameTimesAreIn()
+	{
+		myHit(1000, BOSS, true, 10);
+		assertFalse("running", FightTracker.isSettled(tracker.getCurrent(), 2000));
+		tracker.npcDied(2000, BOSS, true);
+		Fight ended = tracker.getHistory().get(0);
+		assertFalse("a game time can still come", FightTracker.isSettled(ended, 2000 + FightTracker.LATE_REPORT_MS + 1));
+		assertTrue(FightTracker.isSettled(ended, 2000 + FightTracker.GAME_TIME_NEAR_MS + 1));
 	}
 }

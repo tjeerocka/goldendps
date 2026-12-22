@@ -1,5 +1,7 @@
 package com.goldendps.model;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -9,7 +11,7 @@ import java.util.Locale;
  * <li>An attack animation saves the weapon you hold (or the spell you clicked just before).</li>
  * <li>Spec energy going down marks the next hits on your target (that tick and the one after, for claws)
  * as "(spec)".</li>
- * <li>Hits use the last attack; without a recent attack, the weapon you hold now.</li>
+ * <li>Projectile hits use the weapon at launch. Other hits use the last attack or your current weapon.</li>
  * </ul>
  */
 public class AttackSource
@@ -26,6 +28,23 @@ public class AttackSource
 	/** Spec hits land within this many ticks after the spec (dark bow, ballista). */
 	static final int SPEC_TICKS = 6;
 
+	private static final class Shot
+	{
+		final int target;
+		final int fired;
+		final int lands;
+		final String source;
+
+		Shot(int target, int fired, int lands, String source)
+		{
+			this.target = target;
+			this.fired = fired;
+			this.lands = lands;
+			this.source = source;
+		}
+	}
+
+	private final List<Shot> shots = new ArrayList<>();
 	private String spell;
 	private int spellTick = -1;
 	private String lastAttack;
@@ -42,7 +61,10 @@ public class AttackSource
 		spellTick = tick;
 	}
 
-	/** Your attack animation started. */
+	/**
+	 * Your attack animation started.
+	 * @param weapon the weapon you hold, or the spell you autocast with it
+	 */
 	public void attack(int tick, String weapon)
 	{
 		lastAttackWasSpell = spell != null && tick - spellTick <= SPELL_TICKS && tick >= spellTick;
@@ -64,10 +86,48 @@ public class AttackSource
 		return lastAttackWasSpell && tick - attackTick <= ATTACK_TICKS ? lastAttack : null;
 	}
 
+	/** Remember the weapon before a switch or another attack replaces it. */
+	public void fired(int target, int tick, int lands, String weapon)
+	{
+		String clicked = clickedSpell(tick);
+		String source = clicked != null ? clicked : attackTick == tick ? lastAttack : weaponName(weapon);
+		shots.add(new Shot(target, tick, lands, source));
+	}
+
+	public void expire(int tick)
+	{
+		shots.removeIf(s -> tick > s.lands + 1 || tick - s.fired > ATTACK_TICKS);
+	}
+
+	public void forget(int target)
+	{
+		shots.removeIf(s -> s.target == target);
+	}
+
+	public String sourceForHit(int target, int tick, String weapon, boolean onYourTarget)
+	{
+		for (int i = 0; i < shots.size(); i++)
+		{
+			Shot shot = shots.get(i);
+			if (shot.target == target && Math.abs(shot.lands - tick) <= 1)
+			{
+				shots.remove(i);
+				if (specTick >= 0 && Math.abs(specTick - shot.fired) <= 1 && specWeapon.equals(shot.source))
+				{
+					specHitTick = tick;
+					return shot.source + " (spec)";
+				}
+				return shot.source;
+			}
+		}
+		return sourceForHit(tick, weapon, onYourTarget);
+	}
+
 	/** Your spec energy went down. */
 	public void specUsed(int tick, String weapon)
 	{
-		specWeapon = weaponName(weapon);
+		specWeapon = lastAttack != null && !lastAttackWasSpell && tick >= attackTick && tick - attackTick <= 1
+			? lastAttack : weaponName(weapon);
 		specTick = tick;
 		specHitTick = -1;
 	}
@@ -123,6 +183,7 @@ public class AttackSource
 
 	public void reset()
 	{
+		shots.clear();
 		spell = null;
 		spellTick = -1;
 		lastAttack = null;
@@ -146,7 +207,7 @@ public class AttackSource
 			return null;
 		}
 		int arrow = text.indexOf("->");
-		String name = (arrow >= 0 ? text.substring(0, arrow) : text).replace(' ', ' ').trim();
+		String name = ChatText.plainSpaces(arrow >= 0 ? text.substring(0, arrow) : text).trim();
 		return name.isEmpty() ? null : name;
 	}
 }

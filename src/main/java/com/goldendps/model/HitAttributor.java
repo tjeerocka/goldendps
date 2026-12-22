@@ -88,7 +88,13 @@ public class HitAttributor
 		lastAttack.clear();
 	}
 
-	private void expire(int tick)
+	public void forget(String targetKey)
+	{
+		attacks.removeIf(a -> a.target.equals(targetKey));
+	}
+
+	/** Also expire animations when no hitsplats arrive, for example repeated splashes. */
+	public void expire(int tick)
 	{
 		Iterator<Attack> it = attacks.iterator();
 		while (it.hasNext())
@@ -99,9 +105,6 @@ public class HitAttributor
 				it.remove();
 			}
 		}
-		if (lastAttack.size() > 200)
-		{
-			lastAttack.values().removeIf(t -> tick - t > MAX_DELAY_TICKS);
-		}
+		lastAttack.values().removeIf(t -> tick - t > MAX_DELAY_TICKS || t > tick);
 	}
 }

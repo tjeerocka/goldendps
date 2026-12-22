@@ -7,6 +7,20 @@ import org.junit.Test;
 public class AttackSourceTest
 {
 	@Test
+	public void switchingBeforeImpactKeepsTheOriginalWeapon()
+	{
+		AttackSource s = new AttackSource();
+		s.attack(10, "Zaryte crossbow");
+		s.fired(5, 10, 14, "Zaryte crossbow");
+		s.specUsed(11, "Abyssal whip");
+		s.attack(13, "Abyssal whip");
+		assertEquals("Zaryte crossbow (spec)", s.sourceForHit(5, 14, "Abyssal whip", false));
+		s.fired(8, 20, 24, "Twisted bow");
+		s.attack(23, "Abyssal whip");
+		assertEquals("Twisted bow", s.sourceForHit(8, 24, "Abyssal whip", true));
+	}
+
+	@Test
 	public void hitsUseTheWeaponOfTheLastAttack()
 	{
 		AttackSource s = new AttackSource();

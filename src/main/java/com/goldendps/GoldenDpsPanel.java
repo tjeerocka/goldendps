@@ -16,9 +16,10 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.GridLayout;
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -137,6 +138,8 @@ class GoldenDpsPanel extends PluginPanel
 	private static final String TAB_METER = "Meter";
 	private static final String TAB_PARTY = "Party";
 	private static final String NO_FIGHTS = "No fights yet. Hit something!";
+	/** The start of each fight in the fight list; made once, as the list is built every refresh. */
+	private static final DateTimeFormatter START_TIME = DateTimeFormatter.ofPattern("HH:mm");
 
 	private final GoldenDpsPlugin plugin;
 	private final JComboBox<Choice> fightBox = new JComboBox<>();
@@ -266,8 +269,8 @@ class GoldenDpsPanel extends PluginPanel
 		for (ReportKind kind : ReportKind.values())
 		{
 			String text = kind.label.replace(" damage", "");
-			buttons.add(button(text, "Send the top 5 (" + kind.label.toLowerCase() + ") of the shown fight to your party chat",
-				() -> plugin.reportPanelToParty(kind)));
+			String tooltip = "Send the top 5 (" + kind.label.toLowerCase() + ") of the shown fight to your party chat";
+			buttons.add(button(text, tooltip, () -> plugin.reportPanelToParty(kind)));
 		}
 		row.add(buttons, BorderLayout.CENTER);
 		return row;
@@ -299,9 +302,10 @@ class GoldenDpsPanel extends PluginPanel
 
 	static String label(Fight f, long now)
 	{
-		String time = new SimpleDateFormat("HH:mm").format(new Date(f.startMs));
+		String time = START_TIME.format(Instant.ofEpochMilli(f.startMs).atZone(ZoneId.systemDefault()));
 		// bosses inside a raid are listed under the raid
-		return time + "  " + (f.partOf != null ? "> " : "") + f.title() + "  " + Format.preciseDuration(f.durationMs(now));
+		String raidMark = f.partOf != null ? "> " : "";
+		return time + "  " + raidMark + f.title() + "  " + Format.preciseDuration(f.durationMs(now));
 	}
 
 	private JComponent tabBar()
@@ -445,7 +449,6 @@ class GoldenDpsPanel extends PluginPanel
 		}
 	}
 
-	/** Every monster you killed; a click opens its personal bests and stats. */
 	/** A new theme: what is built so far takes its colors, and the Monster stats are built again. */
 	void recolor(PanelTheme from, PanelTheme to)
 	{
@@ -473,6 +476,7 @@ class GoldenDpsPanel extends PluginPanel
 		monsterPanel.repaint();
 	}
 
+	/** Every monster you killed; a click opens its personal bests and stats. */
 	private void buildMonsterStats(List<MonsterStats.Entry> entries)
 	{
 		if (entries.isEmpty())
@@ -620,7 +624,9 @@ class GoldenDpsPanel extends PluginPanel
 	{
 		String perHour = String.format("%.1f/hr", rate.perHour);
 		JComponent line = line(rate.name, rate.kills + " kc  " + perHour);
-		String counted = rate.kind == KillRates.Kind.RAID ? " completions" : rate.kind == KillRates.Kind.RUN ? " chests" : " kills";
+		String counted = rate.kind == KillRates.Kind.RAID ? " completions"
+			: rate.kind == KillRates.Kind.RUN ? " chests"
+			: " kills";
 		line.setToolTipText(rate.name + ": " + rate.kills + counted + ", average " + Format.duration(rate.averageMs));
 		return line;
 	}

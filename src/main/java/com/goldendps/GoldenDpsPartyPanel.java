@@ -219,9 +219,10 @@ class GoldenDpsPartyPanel extends JPanel
 		if (youLead && !m.you)
 		{
 			boolean sure = confirmKickId == m.id && System.currentTimeMillis() < confirmUntil;
-			JButton kick = button(sure ? "Sure?" : "Kick", !m.hasPlugin ? "Can't kick: " + m.name + " does not run GoldenDPS"
-				: sure ? "Click again to remove " + m.name : "Remove " + m.name + " from the party (click twice)",
-				KICK, () -> kickClicked(m));
+			String tooltip = !m.hasPlugin ? "Can't kick: " + m.name + " does not run GoldenDPS"
+				: sure ? "Click again to remove " + m.name
+				: "Remove " + m.name + " from the party (click twice)";
+			JButton kick = button(sure ? "Sure?" : "Kick", tooltip, KICK, () -> kickClicked(m));
 			kick.setEnabled(m.hasPlugin);
 			row.add(kick, BorderLayout.EAST);
 		}

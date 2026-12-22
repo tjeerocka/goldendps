@@ -51,12 +51,12 @@ public class TargetMatcherTest
 	public void separateKeysDoNotChangeOthersUnknown()
 	{
 		FightTracker t = new FightTracker();
-		t.playerHit(0, "Me", PlayerKind.LOCAL, "301:5", 1, "Vorkath", true, 30, false);
+		t.playerHit(0, "Me", PlayerKind.LOCAL, "301:5", 1, "Vorkath", true, 30, false, null, false);
 		t.seenHit(0, "301:5", 1, "Vorkath", true, 30);
 		t.seenHit(600, "301:5", 1, "Vorkath", true, 20); // a stranger at my Vorkath
 		// Bob hits his own Vorkath in another instance (same NPC number)
 		String bobKey = m.partyKey(301, 301, 5, 9640, 4000, 0, "Bob");
-		t.playerHit(600, "Bob", PlayerKind.PARTY, bobKey, 1, "Vorkath", true, 50, false);
+		t.playerHit(600, "Bob", PlayerKind.PARTY, bobKey, 1, "Vorkath", true, 50, false, null, false);
 
 		FightReport r = FightReport.of(t.getCurrent(), false, 6000);
 		assertEquals(20, r.row(FightReport.UNKNOWN_NAME).damage);

@@ -2,12 +2,33 @@ package com.goldendps;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import com.goldendps.model.SameAttack;
 import com.google.gson.Gson;
 import org.junit.Test;
 
 public class PartyMessageTest
 {
+	@Test
+	public void impossibleAmountsRejectTheEntireTick()
+	{
+		GoldenDpsUpdate u = new GoldenDpsUpdate();
+		GoldenDpsUpdate.Hit hit = new GoldenDpsUpdate.Hit();
+		u.hits.add(hit);
+		hit.amount = Integer.MAX_VALUE;
+		assertFalse(u.validAmounts());
+		hit.amount = -1;
+		assertFalse(u.validAmounts());
+		hit.amount = 40;
+		hit.miss = true;
+		assertFalse(u.validAmounts());
+		hit.miss = false;
+		assertTrue(u.validAmounts());
+		u.foodOverheal = -1;
+		assertFalse(u.validAmounts());
+	}
+
 	@Test
 	public void messageSurvivesJson()
 	{
@@ -52,5 +73,47 @@ public class PartyMessageTest
 		assertTrue(b.isBoss(-1, "Duke Sucellus"));
 		assertFalse(b.isBoss(-1, "Goblin"));
 		assertFalse(b.isBoss(-1, null));
+	}
+
+	@Test
+	public void textFromOtherClientsIsCheckedBeforeItIsShown()
+	{
+		assertEquals("Vorkath", PartyUpdates.fromParty("<col=ffff00>Vorkath</col>", 64));
+		assertEquals("Kurt Yoghurt", PartyUpdates.fromParty("Kurt\u00A0Yoghurt", 12));
+		assertNull("longer than a RuneScape name", PartyUpdates.fromParty("Thirteen char", 12));
+		assertNull(PartyUpdates.fromParty(null, 12));
+		assertNull(PartyUpdates.fromParty(new String(new char[100_000]).replace('\0', 'x'), 64));
+	}
+
+	@Test
+	public void twoMissesOfASpellInOneUpdateAreTwoCasts()
+	{
+		SameAttack theirAttacks = new SameAttack();
+		assertFalse(PartyUpdates.isSameAttack(theirAttacks, "302:5", "Fire Wave"));
+		assertFalse(PartyUpdates.isSameAttack(theirAttacks, "302:5", "Fire Wave"));
+	}
+
+	@Test
+	public void aScytheSwingInOneUpdateIsOneAttack()
+	{
+		SameAttack theirAttacks = new SameAttack();
+		assertFalse(PartyUpdates.isSameAttack(theirAttacks, "302:5", "Scythe of vitur"));
+		assertTrue(PartyUpdates.isSameAttack(theirAttacks, "302:5", "Scythe of vitur"));
+	}
+
+	@Test
+	public void spellDrainsDoNotAddAttacksToOldOrNewUpdates()
+	{
+		Gson gson = new Gson();
+		GoldenDpsUpdate old = gson.fromJson("{\"v\":3,\"h\":[]}", GoldenDpsUpdate.class);
+		assertTrue(old.isEmpty());
+		assertNull(old.spellDrains);
+		GoldenDpsUpdate.Hit drain = new GoldenDpsUpdate.Hit();
+		drain.source = "Vulnerability (tome)";
+		old.spellDrains = java.util.Collections.singletonList(drain);
+		assertFalse(old.isEmpty());
+		GoldenDpsUpdate back = gson.fromJson(gson.toJson(old), GoldenDpsUpdate.class);
+		assertTrue(back.hits.isEmpty());
+		assertEquals("Vulnerability (tome)", back.spellDrains.get(0).source);
 	}
 }

@@ -2,15 +2,14 @@ package com.goldendps;
 
 import com.goldendps.model.DefenceDrains;
 import com.goldendps.model.Fight;
-import com.goldendps.model.FightReport;
 import com.goldendps.model.FightTracker;
 import com.goldendps.model.GameTimes;
 import com.goldendps.model.HealType;
 import com.goldendps.model.HealthWatcher;
 import com.goldendps.model.HistoryStore;
 import com.goldendps.model.KillCounts;
+import com.goldendps.model.LogoutTimer;
 import com.goldendps.model.MeterMode;
-import com.goldendps.model.MonsterStats;
 import com.goldendps.model.NpcStats;
 import com.goldendps.model.PlayerKind;
 import com.goldendps.model.RaidPoints;
@@ -20,13 +19,10 @@ import com.goldendps.model.WeaponStyles;
 import com.google.gson.Gson;
 import com.google.inject.Provides;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.ConcurrentModificationException;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
@@ -38,12 +34,14 @@ import net.runelite.api.Player;
 import net.runelite.api.Skill;
 import net.runelite.api.events.AnimationChanged;
 import net.runelite.api.events.ChatMessage;
+import net.runelite.api.events.FakeXpDrop;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.GraphicChanged;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.NpcChanged;
 import net.runelite.api.events.NpcDespawned;
 import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.events.OverheadTextChanged;
@@ -69,7 +67,6 @@ import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageUtil;
-import net.runelite.client.util.Text;
 
 /**
  * Damage and healing meter. Game data is read and counted on the client thread; party messages
@@ -89,7 +86,6 @@ import net.runelite.client.util.Text;
 @PluginDependency(SlayerPlugin.class)
 public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 {
-	private static final int PANEL_EVERY_TICKS = 2;
 	/** NPCs further away than this left your view (the game shows about 15 tiles around you). */
 	private static final int OUT_OF_VIEW_TILES = 12;
 	private static final String PANEL_TOGGLES_KEY = "panelToggles";
@@ -151,11 +147,12 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	@Inject
 	private BarrowsTracker barrows;
 
+	private final LogoutTimer logoutTimer = new LogoutTimer();
 	private final FightTracker tracker = new FightTracker();
 	private final Bosses bosses = new Bosses();
 	private final TargetMatcher matcher = new TargetMatcher();
-	private final FunEffects fun = new FunEffects();
-	private FunLineChat funLineChat;
+	private volatile FunHeadLabels funHeadLabels;
+	private HitsplatColours hitsplatColours;
 	/** Kept over plugin restarts, like the game chat it is read from. */
 	private final KillCounts killCounts = new KillCounts();
 	private final RaidPoints raidPoints = new RaidPoints();
@@ -164,6 +161,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	private FightStorage storage;
 	private PartyUpdates partyUpdates;
 	private CombatEvents combat;
+	private BossPhases phases;
 	private HelperHits helpers;
 	private YourSpells spells;
 	private RaidFights raids;
@@ -172,23 +170,10 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	private DefenceDrains defence;
 	private final RaidScaling raidScaling = new RaidScaling();
 	private TargetHitChance hitChance;
-	/** Your hit chance on the monster you attack, null when unknown; read by the panel. */
-	private volatile TargetHitChance.Result hitChanceCache;
 
 	private GoldenDpsPanel panel;
+	private volatile DisplayCache display;
 	private NavigationButton navButton;
-	private int ticks;
-	/** The panel data last shown, as JSON, to skip rebuilding the panel when nothing changed. */
-	private String shownPanelData;
-	/** Left out of that JSON: the same list comes back until the monster stats change. */
-	private List<MonsterStats.Entry> shownMonsters;
-	private volatile FightReport overlayCache;
-	private volatile BossMeter bossCache;
-	/** Target key to the lines above that NPC. */
-	private volatile Map<String, DefenceLabel> defenceCache = Collections.emptyMap();
-	/** Worked out on the client thread: the overlay must not read the fight history. */
-	private volatile boolean overallGoingOn;
-	private volatile boolean overallPaused;
 
 	@Provides
 	GoldenDpsConfig provideConfig(ConfigManager configManager)
@@ -201,15 +186,17 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	{
 		createParts();
 		tracker.setListener(this);
+		PanelTheme.use(config.panelTheme());
+		panel = new GoldenDpsPanel(this);
+		display = new DisplayCache(client, config, gson, tracker, views, hitChance, panel);
 
 		overlayManager.add(overlay);
 		overlayManager.add(headIconOverlay);
 		overlayManager.add(defenceOverlay);
+		clientThread.invoke(hitsplatColours::apply);
 		wsClient.registerMessage(GoldenDpsUpdate.class);
 		wsClient.registerMessage(GoldenDpsPartyMessage.class);
 
-		PanelTheme.use(config.panelTheme());
-		panel = new GoldenDpsPanel(this);
 		navButton = NavigationButton.builder()
 			.tooltip("GoldenDPS")
 			.icon(ImageUtil.loadImageResource(GoldenDpsPlugin.class, "icon.png"))
@@ -229,44 +216,67 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 
 	private void createParts() throws IOException
 	{
-		HistoryStore store = new HistoryStore(gson, getPluginDirectory());
-		storage = new FightStorage(tracker, store, executor, clientThread, () ->
+		// Keep the file queue across restarts so the next load waits for the shutdown save.
+		if (storage == null)
 		{
-			refreshOverlay();
-			updatePanel();
-		});
+			HistoryStore store = new HistoryStore(gson, getPluginDirectory());
+			storage = new FightStorage(tracker, store, executor, clientThread, () -> display.refreshAll());
+		}
 		NpcStats npcStats = NpcStats.load();
 		defence = new DefenceDrains(npcStats, raidScaling);
 		partyUpdates = new PartyUpdates(client, partyService, party, config, tracker, bosses, matcher, defence);
 		helpers = new HelperHits(client);
 		spells = new YourSpells(client);
+		WeaponStyles weaponStyles = WeaponStyles.load();
 		combat = new CombatEvents(client, partyService, config, tracker, bosses, matcher, healing, barrows, party,
-			partyUpdates, defence, helpers);
-		hitChance = new TargetHitChance(client, itemManager, slayer, npcStats, WeaponStyles.load(), defence,
-			raidScaling, combat, spells, bosses);
+			partyUpdates, defence, helpers, weaponStyles, spells);
+		phases = new BossPhases(client, defence);
+		hitChance = new TargetHitChance(client, itemManager, slayer, weaponStyles, defence,
+			combat, phases, spells, bosses);
 		raids = new RaidFights(client, chat, tracker);
-		reports = new PartyReports(config, partyService, party, chat, storage, killCounts, raidPoints);
-		funLineChat = new FunLineChat(client, config, fun);
+		reports = new PartyReports(config, partyService, party, chat, killCounts, raidPoints);
+		FunEffects fun = new FunEffects();
+		funHeadLabels = new FunHeadLabels(client, config, fun);
+		hitsplatColours = new HitsplatColours(client, config);
 		views = new MeterViews(config, tracker, storage, new BossHealth(client), barrows, party, fun, defence);
 	}
 
 	@Override
 	protected void shutDown()
 	{
+		logoutTimer.cancel();
+		// Startup can replace these fields before the client thread runs this cleanup.
+		HitsplatColours oldColours = hitsplatColours;
+		DisplayCache oldDisplay = display;
+		DefenceDrains oldDefence = defence;
+		PartyReports oldReports = reports;
+		FunHeadLabels oldFunHeadLabels = funHeadLabels;
+		CombatEvents oldCombat = combat;
+		BossPhases oldPhases = phases;
+		HelperHits oldHelpers = helpers;
+		YourSpells oldSpells = spells;
+		PartyUpdates oldUpdates = partyUpdates;
 		clientThread.invoke(() ->
 		{
-			tracker.endNow(System.currentTimeMillis(), "Plugin turned off");
+			oldColours.remove();
+			long now = System.currentTimeMillis();
+			tracker.endRaid(now, "Plugin turned off");
+			tracker.endNow(now, "Plugin turned off");
+			matcher.clear();
 			storage.save();
 			storage.unload();
 			tracker.clearHistory();
-			overlayCache = null;
-			bossCache = null;
-			hitChanceCache = null;
-			defence.clear();
-			defenceCache = Collections.emptyMap();
-			reports.clear();
+			oldDisplay.clear();
+			oldDefence.clear();
+			oldReports.clear();
 			healing.reset();
-			partyUpdates.clear();
+			oldFunHeadLabels.clear();
+			oldCombat.reset();
+			oldPhases.reset();
+			oldHelpers.reset();
+			oldSpells.reset();
+			oldUpdates.clear();
+			party.pluginStopped();
 		});
 		wsClient.unregisterMessage(GoldenDpsUpdate.class);
 		wsClient.unregisterMessage(GoldenDpsPartyMessage.class);
@@ -289,14 +299,23 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			}
 			clientThread.invoke(() ->
 			{
-				refreshOverlay();
-				updatePanel();
+				display.refreshAll();
 				if ("chatColor".equals(e.getKey()))
 				{
 					chat.recolorOldMessages();
 				}
+				if (isHitsplatKey(e.getKey()))
+				{
+					hitsplatColours.apply();
+				}
 			});
 		}
+	}
+
+	private static boolean isHitsplatKey(String key)
+	{
+		return GoldenDpsConfig.RECOLOUR_HITSPLATS_KEY.equals(key) || GoldenDpsConfig.HITSPLAT_COLOUR_KEY.equals(key)
+			|| GoldenDpsConfig.MAX_HIT_COLOUR_KEY.equals(key);
 	}
 
 	/** The panel keeps what it built so far, so it takes the new colors in place. */
@@ -322,14 +341,15 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	@Subscribe
 	public void onGraphicChanged(GraphicChanged e)
 	{
-		spells.graphicChanged(e.getActor());
+		combat.graphicChanged(e.getActor());
+		phases.graphicChanged(e.getActor());
 	}
 
 	@Subscribe
 	public void onProjectileMoved(ProjectileMoved e)
 	{
 		helpers.projectileMoved(e.getProjectile());
-		spells.projectileMoved(e.getProjectile());
+		combat.projectileMoved(e.getProjectile());
 	}
 
 	@Subscribe
@@ -337,6 +357,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	{
 		helpers.animationChanged(e.getActor());
 		combat.animationChanged(e.getActor());
+		phases.animationChanged(e.getActor());
 	}
 
 	@Subscribe
@@ -349,26 +370,33 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	}
 
 	@Subscribe
+	public void onFakeXpDrop(FakeXpDrop e)
+	{
+		combat.fakeXpDrop(e.getSkill());
+	}
+
+	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked e)
 	{
-		String option = Text.removeTags(e.getMenuOption());
-		if (option == null)
-		{
-			return;
-		}
+		String option = Names.clean(e.getMenuOption());
 		int tick = client.getTickCount();
-		if (option.equals("Eat") || option.equals("Drink") || option.equals("Quaff"))
+		if ("Eat".equals(option) || "Drink".equals(option) || "Quaff".equals(option))
 		{
 			healing.eatClicked(e.getItemId(), tick);
 		}
-		else if (option.equals("Cast"))
+		else if ("Cast".equals(option))
 		{
-			String target = Text.removeTags(e.getMenuTarget());
+			String target = Names.clean(e.getMenuTarget());
 			if (target == null)
 			{
 				return;
 			}
-			if (target.startsWith("Heal Other") || target.startsWith("Heal Group"))
+			if (target.startsWith("Heal Other"))
+			{
+				healing.healOtherCast(tick);
+				return;
+			}
+			if (target.startsWith("Heal Group"))
 			{
 				healing.healOtherCast(tick);
 			}
@@ -376,10 +404,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			{
 				helpers.thrallCast(tick, target);
 			}
-			else if (target.contains("->"))
-			{
-				combat.spellCastClicked(tick, target);
-			}
+			combat.spellCastClicked(tick, target);
 		}
 	}
 
@@ -395,13 +420,21 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 	@Subscribe
 	public void onOverheadTextChanged(OverheadTextChanged e)
 	{
-		funLineChat.overheadTextChanged(e.getActor());
+		funHeadLabels.overheadTextChanged(e.getActor());
+	}
+
+	@Subscribe
+	public void onNpcChanged(NpcChanged e)
+	{
+		phases.npcChanged(e.getNpc());
 	}
 
 	@Subscribe
 	public void onNpcDespawned(NpcDespawned e)
 	{
 		NPC npc = e.getNpc();
+		combat.despawned(npc);
+		phases.despawned(npc);
 		helpers.npcDespawned(npc);
 		String key = TargetMatcher.key(client.getWorld(), npc.getIndex());
 		if (npc.isDead() || !isOutOfView(npc))
@@ -479,6 +512,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 
 		updateRaidScaling();
 		combat.tick(tick);
+		phases.tick();
+		defence.restore(tick);
 
 		List<HealthWatcher.Heal> heals = healing.endTick(tick);
 		if (tracker.getCurrent() != null)
@@ -493,12 +528,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		storage.tick(now);
 		raids.tick(now);
 		party.tick(now, raids.isInsideRaid());
-		refreshOverlay();
-		funLineChat.tick();
-		if (++ticks % PANEL_EVERY_TICKS == 0)
-		{
-			showPanel(true);
-		}
+		display.tick();
+		funHeadLabels.tick();
 	}
 
 	private void addOwnHeal(long now, HealthWatcher.Heal heal)
@@ -507,7 +538,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		{
 			return;
 		}
-		tracker.heal(now, localName(), PlayerKind.LOCAL, heal.type, heal.amount, heal.overheal);
+		tracker.heal(now, Names.localName(client), PlayerKind.LOCAL, heal.type, heal.amount, heal.overheal);
 		partyUpdates.addHeal(heal);
 	}
 
@@ -517,6 +548,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		GameState state = e.getGameState();
 		if (state == GameState.LOGGED_IN)
 		{
+			logoutTimer.cancel();
+			hitsplatColours.apply();
 			storage.loadAccount(client.getAccountHash());
 			barrows.loggedIn();
 		}
@@ -526,13 +559,14 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			party.loggedOut(state == GameState.LOGIN_SCREEN);
 			if (state == GameState.LOGIN_SCREEN)
 			{
-				executor.schedule(party::leaveIfStillLoggedOut, PartyManager.LEAVE_AFTER_LOGOUT_MS,
-					TimeUnit.MILLISECONDS);
+				logoutTimer.schedule(executor, PartyManager.LEAVE_AFTER_LOGOUT_MS, party::leaveIfStillLoggedOut);
 			}
 			long now = System.currentTimeMillis();
 			String reason = state == GameState.HOPPING ? "World hop" : "Logged out";
 			healing.reset();
+			funHeadLabels.clear();
 			combat.reset();
+			phases.reset();
 			helpers.reset();
 			spells.reset();
 			matcher.clear();
@@ -543,19 +577,21 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			tracker.endRaid(now, reason);
 			tracker.endNow(now, reason);
 			storage.save();
-			refreshOverlay();
+			display.refreshOverlays();
 		}
 	}
 
 	@Subscribe
 	public void onClientShutdown(ClientShutdown e)
 	{
+		logoutTimer.cancel();
 		// not on the client thread, but the game loop has stopped by now
 		try
 		{
 			long now = System.currentTimeMillis();
 			party.clientClosed();
 			barrows.clientClosed(now);
+			tracker.endRaid(now, "Client closed");
 			tracker.endNow(now, "Client closed");
 			Future<?> write = storage.saveNow();
 			if (write != null)
@@ -567,6 +603,12 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		{
 			log.warn("Could not save on shutdown", ex);
 		}
+	}
+
+	@Override
+	public void lateHit(Fight fight)
+	{
+		storage.lateHit(fight);
 	}
 
 	@Override
@@ -590,7 +632,7 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		clientThread.invokeLater(() ->
 		{
 			party.onMessage(message);
-			updatePanel();
+			display.showPanel(false);
 		});
 	}
 
@@ -602,49 +644,14 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 
 	// ---- overlay and panel ----
 
-	FightReport overlayReport()
+	DisplayCache display()
 	{
-		return overlayCache;
+		return display;
 	}
 
-	BossMeter bossMeter()
+	FunHeadLabels funHeadLabels()
 	{
-		return bossCache;
-	}
-
-	boolean isFightRunning()
-	{
-		return overallGoingOn;
-	}
-
-	boolean isFightPaused()
-	{
-		return overallPaused;
-	}
-
-	String barrowsRunTime()
-	{
-		return barrows.liveTime();
-	}
-
-	boolean isBarrowsRunPaused()
-	{
-		return barrows.isPaused();
-	}
-
-	/** The overlays draw on their own thread, so what they show is built here on the client thread. */
-	private void refreshOverlay()
-	{
-		long now = System.currentTimeMillis();
-		overlayCache = views.overlayReport(now);
-		overallGoingOn = tracker.isOverallGoingOn(now);
-		// between two fights of the overall meter, or no hits for a while in the running fight
-		Fight running = tracker.getCurrent();
-		overallPaused = running != null ? running.isPaused(now) : overallGoingOn;
-		views.updateFun(now);
-		bossCache = views.bossMeter(now);
-		hitChanceCache = config.showHitChance() ? hitChance.now() : null;
-		defenceCache = views.defenceLabels(config.showDefence(), hitChanceCache);
+		return funHeadLabels;
 	}
 
 	/**
@@ -658,55 +665,11 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 			client.getVarbitValue(VarbitID.TOA_CLIENT_RAID_LEVEL));
 	}
 
-	/** Target key to the text above that NPC; read by the defence overlay. */
-	Map<String, DefenceLabel> defenceLabels()
-	{
-		return defenceCache;
-	}
-
-	FunEffects fun()
-	{
-		return fun;
-	}
-
-	/** Builds the panel data on the client thread and hands it to Swing. */
-	void updatePanel()
-	{
-		showPanel(false);
-	}
-
-	/**
-	 * @param onlyIfChanged for the regular refresh: rebuilding the panel runs on the Swing thread, which also
-	 *                      handles the game's mouse, so needless rebuilds make turning the camera stutter
-	 */
-	private void showPanel(boolean onlyIfChanged)
-	{
-		GoldenDpsPanel p = panel;
-		if (p == null || !p.isPanelOpen())
-		{
-			return;
-		}
-		GoldenDpsPanel.Data data = views.panelData(p.getSelectedId(), localName(), System.currentTimeMillis(),
-			hitChanceCache);
-		String json = gson.toJson(data);
-		if (onlyIfChanged && json.equals(shownPanelData) && data.monsters == shownMonsters)
-		{
-			return;
-		}
-		shownPanelData = json;
-		shownMonsters = data.monsters;
-		SwingUtilities.invokeLater(() -> p.update(data));
-	}
-
 	// ---- actions from the overlay menu and the panel (Swing thread) ----
 
 	void joinParty(String name)
 	{
-		clientThread.invoke(() ->
-		{
-			party.join(name);
-			updatePanel();
-		});
+		runAndRefresh(() -> party.join(name));
 	}
 
 	void randomPartyName()
@@ -724,29 +687,17 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 
 	void rejoinParty()
 	{
-		clientThread.invoke(() ->
-		{
-			party.rejoin();
-			updatePanel();
-		});
+		runAndRefresh(party::rejoin);
 	}
 
 	void leaveParty()
 	{
-		clientThread.invoke(() ->
-		{
-			party.leave();
-			updatePanel();
-		});
+		runAndRefresh(party::leave);
 	}
 
 	void kickFromParty(long memberId, String name)
 	{
-		clientThread.invoke(() ->
-		{
-			party.kick(memberId, name);
-			updatePanel();
-		});
+		runAndRefresh(() -> party.kick(memberId, name));
 	}
 
 	/** Reports what the overlay shows: the fight (or session), or the boss of the boss meter. */
@@ -767,7 +718,8 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 		clientThread.invoke(() ->
 		{
 			long now = System.currentTimeMillis();
-			reports.sendByHand(views.panelFight(selected, now), kind, GoldenDpsPanel.SESSION_CHOICE.equals(selected), now);
+			boolean session = GoldenDpsPanel.SESSION_CHOICE.equals(selected);
+			reports.sendByHand(views.panelFight(selected, now), kind, session, now);
 		});
 	}
 
@@ -833,22 +785,16 @@ public class GoldenDpsPlugin extends Plugin implements FightTracker.Listener
 
 	void requestPanelUpdate()
 	{
-		clientThread.invoke(this::updatePanel);
+		clientThread.invoke(() -> display.showPanel(false));
 	}
 
-	/** Runs a change to the fights on the client thread and shows the result. */
+	/** Runs a change on the client thread and shows the result. */
 	private void runAndRefresh(Runnable action)
 	{
 		clientThread.invoke(() ->
 		{
 			action.run();
-			refreshOverlay();
-			updatePanel();
+			display.refreshAll();
 		});
-	}
-
-	private String localName()
-	{
-		return Names.localName(client);
 	}
 }

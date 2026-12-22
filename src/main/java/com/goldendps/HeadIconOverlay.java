@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.util.List;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
@@ -24,15 +25,13 @@ class HeadIconOverlay extends Overlay
 	private static final Color TALK_COLOR = new Color(255, 255, 0);
 
 	private final Client client;
-	private final GoldenDpsConfig config;
-	private final FunEffects fun;
+	private final GoldenDpsPlugin plugin;
 
 	@Inject
-	HeadIconOverlay(Client client, GoldenDpsConfig config, GoldenDpsPlugin plugin)
+	HeadIconOverlay(Client client, GoldenDpsPlugin plugin)
 	{
 		this.client = client;
-		this.config = config;
-		this.fun = plugin.fun();
+		this.plugin = plugin;
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_SCENE);
 	}
@@ -40,45 +39,44 @@ class HeadIconOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D g)
 	{
-		long now = System.currentTimeMillis();
+		List<FunHeadLabels.Label> labels = plugin.funHeadLabels().labels();
 		WorldView wv = client.getTopLevelWorldView();
-		if (wv == null || !fun.anyone())
+		if (wv == null || labels.isEmpty())
 		{
 			return null;
 		}
 		g.setFont(FontManager.getRunescapeBoldFont());
-		for (Player p : wv.players())
+		for (FunHeadLabels.Label label : labels)
 		{
-			String name = p == null ? null : Names.clean(p.getName());
-			if (name != null)
+			Player p = label.player;
+			if (wv.players().byIndex(p.getId()) == p)
 			{
-				drawAbove(g, p, name, now);
+				drawAbove(g, p, label);
 			}
 		}
 		return null;
 	}
 
 	/** Stacks the icons upwards from the head: burger, fries, crown, then what the player says. */
-	private void drawAbove(Graphics2D g, Player p, String name, long now)
+	private void drawAbove(Graphics2D g, Player p, FunHeadLabels.Label label)
 	{
 		int height = p.getLogicalHeight() + ABOVE_HEAD;
-		boolean snacks = config.healerSnack();
-		if (snacks && fun.hasBurger(name))
+		if (label.burger)
 		{
 			drawIcon(g, p, FunIcons.BURGER, height);
 			height += ICON_STEP;
 		}
-		if (snacks && fun.hasFries(name))
+		if (label.fries)
 		{
 			drawIcon(g, p, FunIcons.FRIES, height);
 			height += ICON_STEP;
 		}
-		if (config.mvpCrown() && fun.hasCrown(name))
+		if (label.crown)
 		{
 			drawIcon(g, p, FunIcons.CROWN, height);
 			height += ICON_STEP;
 		}
-		String line = snacks ? fun.line(name, now) : null;
+		String line = label.line;
 		if (line != null)
 		{
 			drawText(g, p, line, height + 8);
