@@ -9,6 +9,7 @@ import com.goldendps.model.Format;
 import com.goldendps.model.MonsterStats;
 import java.util.Set;
 import java.util.function.Consumer;
+import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 
@@ -62,7 +63,7 @@ final class MonsterCards
 		resetLine.setToolTipText("Delete the personal bests and stats of " + e.name);
 		PanelWidgets.clickable(resetLine, reset);
 		card.add(resetLine);
-		card.add(PanelWidgets.separator());
+		card.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
 		return card;
 	}
 

@@ -150,10 +150,13 @@ class GoldenDpsPartyPanel extends JPanel
 		PanelTheme theme = PanelTheme.current();
 		long online = v.members.stream().filter(m -> m.online).count();
 		JPanel card = section(4);
-		card.add(row(bold(v.code == null ? "Party" : v.code, theme.heading), small(online + " online", ONLINE)));
+		String title = v.autoLabel != null ? v.autoLabel : v.code == null ? "Party" : v.code;
+		card.add(row(bold(title, theme.heading), small(online + " online", ONLINE)));
 		if (v.autoLabel != null)
 		{
-			card.add(small(v.autoLabel, theme.label));
+			JLabel name = small(v.code, theme.label);
+			name.setToolTipText(v.code);
+			card.add(name);
 		}
 		card.add(buttonRow(button("Copy name", "Copy the party name to send to your friends", () -> copy(v.code)),
 			button("Leave", "Leave the party", plugin::leaveParty)));

@@ -103,7 +103,7 @@ class GoldenDpsPanel extends PluginPanel
 		tabs.put(Tab.PARTY, partyTab);
 
 		setBorder(new EmptyBorder(8, 8, 8, 8));
-		setBackground(PanelTheme.current().background);
+		fillBackground();
 		setLayout(new BorderLayout(0, 8));
 		// not a CardLayout: that makes every tab as tall as the tallest one
 		JPanel content = new JPanel();
@@ -113,6 +113,13 @@ class GoldenDpsPanel extends PluginPanel
 		add(tabBar(), BorderLayout.NORTH);
 		add(content, BorderLayout.CENTER);
 		show(Tab.FIGHT);
+	}
+
+	/** RuneLite's panel around this one also takes the color: it shows under a tab that is shorter than the window. */
+	private void fillBackground()
+	{
+		setBackground(PanelTheme.current().background);
+		getParent().setBackground(PanelTheme.current().background);
 	}
 
 	private JComponent tabBar()
@@ -206,6 +213,7 @@ class GoldenDpsPanel extends PluginPanel
 	void recolor(PanelTheme from, PanelTheme to)
 	{
 		PanelWidgets.recolor(this, from, to);
+		fillBackground();
 		styleTabs();
 		statsTab.showMonsters();
 		repaint();

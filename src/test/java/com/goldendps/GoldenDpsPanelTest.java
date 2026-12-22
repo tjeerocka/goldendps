@@ -120,6 +120,34 @@ public class GoldenDpsPanelTest
 		assertTrue(isShown("Leave"));
 	}
 
+	@Test
+	public void anAutomaticPartyShowsItsKindAboveItsLongName()
+	{
+		press("Party");
+		data.party.inParty = true;
+		data.party.code = "goldendps own zamorak key crunchy crab";
+		data.party.autoLabel = "Own party";
+		panel.update(data);
+		assertEquals(List.of("Own party", data.party.code), shown("Own party", data.party.code));
+	}
+
+	@Test
+	public void theThemeAlsoFillsTheSpaceUnderAShortTab()
+	{
+		PanelTheme before = PanelTheme.current();
+		assertEquals(before.background, panel.getParent().getBackground());
+		try
+		{
+			PanelTheme.use(PanelTheme.MIDNIGHT);
+			panel.recolor(before, PanelTheme.MIDNIGHT);
+			assertEquals(PanelTheme.MIDNIGHT.background, panel.getParent().getBackground());
+		}
+		finally
+		{
+			PanelTheme.use(before);
+		}
+	}
+
 	private void showGroupFight()
 	{
 		Fight fight = new Fight("id", "session", START);
